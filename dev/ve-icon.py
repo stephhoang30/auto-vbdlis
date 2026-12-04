@@ -5,7 +5,7 @@
     python3 dev/ve-icon.py B          # mẫu B → icons/
     python3 dev/ve-icon.py --sheet f  # bảng so sánh các mẫu → f (PNG)
 
-Mẫu A “Điền”: ô vuông bo góc màu xanh của tiện ích, bên trong 4 ô như chữ 田 (điền = thửa ruộng),
+Mẫu A “Điền”: ô vuông bo góc màu xanh của Land Digitalization, bên trong 4 ô như chữ 田 (điền = thửa ruộng),
 ba ô mờ là chỗ chờ điền, một ô trắng có dấu ✓ là ô vừa điền xong.
 Mẫu B “Bước”: ba chấm nối nhau 1 → 2 → 3, hai chấm đã xong, chấm thứ ba đang làm.
 Bản 128 px có lề trong suốt 16 px theo hướng dẫn của Chrome Web Store (hình 96 × 96).
@@ -15,8 +15,9 @@ import sys
 import zlib
 from pathlib import Path
 
-TOP = (20, 150, 138)  # xanh trên
-BOT = (11, 94, 88)  # xanh dưới (gần #0f766e của giao diện)
+# xanh thương hiệu của Land Digitalization (LandColor.brand = #1B6B4A), trên sáng hơn, dưới đậm hơn
+TOP = (38, 140, 98)
+BOT = (21, 90, 62)
 WHITE = (255, 255, 255)
 
 
