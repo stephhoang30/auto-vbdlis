@@ -1,0 +1,278 @@
+  // =====================================================================================
+  // LỚP NỐI (bản mới 1.0.0) – được chèn vào cuối closure của máy điền lúc build.
+  // Máy điền chạy ẩn trong trang; bảng bên (Side Panel) xem trạng thái và gửi lệnh qua đây.
+  //  - ra:  { type: 'vdn-live', live }  → bộ chạy nền lưu theo tab cho bảng bên đọc
+  //  - vào: { type: 'vdn-cmd', cmd, … } ← bảng bên
+  // =====================================================================================
+  const BR = { pre: null, seq: 0, timer: null, last: '', asks: [] };
+
+  host.inert = true; // không nhận tiêu điểm / phím Tab của trang
+  host.setAttribute('aria-hidden', 'true');
+
+  // --- hộp hỏi: bảng bên hỏi người dùng trước rồi gửi sẵn câu trả lời kèm lệnh ---
+  function brPre(pre) {
+    BR.pre = pre || null;
+    if (pre) setTimeout(() => BR.pre === pre && (BR.pre = null), 4000); // bộ xử lý cũ có thể hỏi sau một nhịp chờ
+  }
+  function uiConfirm(msg) {
+    const p = BR.pre;
+    if (p && Array.isArray(p.confirm) && p.confirm.length) return !!p.confirm.shift();
+    BR.asks.push({ at: Date.now(), kind: 'confirm', text: String(msg || '') });
+    BR.asks = BR.asks.slice(-5);
+    brSoon();
+    return false;
+  }
+  function uiPrompt(msg) {
+    const p = BR.pre;
+    if (p && typeof p.prompt === 'string') {
+      const v = p.prompt;
+      p.prompt = null;
+      return v;
+    }
+    BR.asks.push({ at: Date.now(), kind: 'prompt', text: String(msg || '') });
+    BR.asks = BR.asks.slice(-5);
+    brSoon();
+    return null;
+  }
+
+  // --- đọc phần hiển thị của máy điền thành dữ liệu (dòng chữ + nút) ---
+  const BR_CLS = ['bad', 'warn', 'ok', 'sum', 'muted', 'hint', 'ldblock'];
+  const brClean = (s) => String(s || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  const brIsBtn = (el) => el.tagName === 'BUTTON';
+  function brBid(el) {
+    if (!el.dataset.bid) el.dataset.bid = String(++BR.seq);
+    return el.dataset.bid;
+  }
+  function brActs(el) {
+    return [...el.querySelectorAll('button')].map((b) => ({
+      bid: brBid(b),
+      label: brClean(b.textContent),
+      pri: b.classList.contains('pri'),
+      act: b.dataset.act || b.id || '',
+      tb: b.dataset.tb || '',
+      off: !!b.disabled,
+    }));
+  }
+  function brLeafText(el) {
+    let t = '';
+    el.childNodes.forEach((n) => {
+      if (n.nodeType === 3) t += n.nodeValue;
+      else if (n.nodeType === 1 && !brIsBtn(n)) t += n.tagName === 'BR' ? '\n' : brLeafText(n);
+    });
+    return t;
+  }
+  function brLines(el, out, depth) {
+    if (!el) return out;
+    el.childNodes.forEach((n) => {
+      if (n.nodeType === 3) {
+        const t = brClean(n.nodeValue);
+        if (t) out.push({ text: t });
+        return;
+      }
+      if (n.nodeType !== 1 || n.style.display === 'none') return;
+      const tag = n.tagName;
+      if (tag === 'HR') return out.push({ hr: true });
+      if (tag === 'STYLE' || tag === 'SCRIPT') return;
+      if (tag === 'TABLE') {
+        const rows = [...n.querySelectorAll('tr')].map((tr) => ({
+          cells: [...tr.children].map((c) => brClean(c.textContent)),
+          head: !!tr.querySelector('th'),
+          cls: tr.className || '',
+          tb: tr.dataset.tb || '',
+        }));
+        return out.push({ rows });
+      }
+      if (brIsBtn(n)) return out.push({ text: '', acts: [{ bid: brBid(n), label: brClean(n.textContent), pri: n.classList.contains('pri'), act: n.dataset.act || n.id || '', tb: n.dataset.tb || '', off: !!n.disabled }] });
+      const blocky = depth < 4 && n.querySelector(':scope > div, :scope > p, :scope > table, :scope > details, :scope > pre, :scope > ul');
+      if (blocky || tag === 'DETAILS') return brLines(n, out, depth + 1);
+      const text = brClean(brLeafText(n));
+      const acts = brActs(n);
+      if (!text && !acts.length) return;
+      const cls = BR_CLS.find((c) => n.classList.contains(c)) || '';
+      out.push({ cls, text, ...(acts.length ? { acts } : {}) });
+    });
+    return out;
+  }
+  const brBlock = (sel) => {
+    const el = root.querySelector(sel);
+    if (!el || el.style.display === 'none') return [];
+    return brLines(el, [], 0).slice(-400);
+  };
+
+  function brSnapshot() {
+    const st = root.querySelector('#status');
+    const note = root.querySelector('#note');
+    const q = Array.isArray(S.scanQ) ? S.scanQ : [];
+    return {
+      v: 1,
+      ver: PANEL_VERSION,
+      tabId: S.tabId == null ? null : S.tabId,
+      incog: !!INCOG,
+      path: location.pathname,
+      role: isLd() ? 'ld' : 'cv',
+      ready: S.tabId !== undefined,
+      autoOn: S.opts.tuDong === true,
+      auto: AUTO(),
+      running: !!S.running,
+      busy: !!S.busy,
+      stopReq: !!S.stopReq,
+      cur: S.cur == null ? null : String(S.cur),
+      recv: S.recv == null ? null : String(S.recv),
+      curBy: S.curBy || '',
+      sig: S.autoSig || '',
+      need: !!ATT.badge,
+      status: st && st.textContent ? { text: st.textContent, bad: st.classList.contains('bad') } : null,
+      note: note && note.style.display !== 'none' ? brClean(note.textContent) : '',
+      evt: brBlock('#evt'),
+      result: brBlock('#result'),
+      ld: isLd() ? brBlock('#ldBox') : [],
+      holds: [...S.autoHold].map(([tb, h]) => ({ tb: String(tb), kind: (h && h.kind) || '' })),
+      asks: BR.asks,
+      scanN: q.length,
+    };
+  }
+  function brPublish() {
+    BR.timer = null;
+    if (!host.isConnected || !isAlive()) return;
+    let live;
+    try {
+      live = brSnapshot();
+    } catch (e) {
+      return;
+    }
+    const sig = JSON.stringify(live);
+    if (sig === BR.last) return;
+    BR.last = sig;
+    live.at = Date.now();
+    try {
+      const p = chrome.runtime.sendMessage({ type: 'vdn-live', live });
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+  function brSoon() {
+    if (!BR.timer) BR.timer = setTimeout(brPublish, 150);
+  }
+  // mọi thay đổi trạng thái của máy điền đều vẽ vào khung ẩn → theo dõi khung là đủ
+  new MutationObserver(brSoon).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'disabled'] });
+  const brBeat = setInterval(() => (host.isConnected ? brSoon() : clearInterval(brBeat)), 1500);
+
+  // --- lệnh từ bảng bên ---
+  const brEl = (sel) => {
+    const el = root.querySelector(sel);
+    if (!el) throw new Error('Không thấy ' + sel);
+    return el;
+  };
+  const brChange = (el) => el.dispatchEvent(new Event('change', { bubbles: true }));
+  const BR_NAV = ['prev', 'next', 'nextTodo', 'scan', 'raChk', 'bulkBtn', 'rec', 'resetDone', 'ldScanBtn'];
+  const BR_OPT = {
+    optXa: 'v', optVaiTro: 'v', optThuaTN: 'v', optTocDo: 'v', optCtCV: 'v', optCtLD: 'v',
+    optAmBao: 'c', optEnter: 'c', optTuChu: 'c', optTuHsq: 'c', optTuQT: 'c', optLienMach: 'c', optThuTT: 'c', optTuISO: 'c', optSangTB: 'c',
+  };
+  async function brCmd(m) {
+    switch (m.cmd) {
+      case 'ping':
+        return { live: brSnapshot() };
+      case 'auto': {
+        if (m.on) {
+          if (!AUTO()) {
+            brPre({ confirm: [true] }); // bảng bên đã hỏi xác nhận lần bật đầu
+            toggleAuto(true);
+          }
+        } else if (AUTO()) toggleAuto(true);
+        else if (S.opts.tuDong === true) {
+          S.opts = { ...S.opts, tuDong: false };
+          safeSet({ [kOpts()]: S.opts });
+          render();
+        }
+        return {};
+      }
+      case 'run':
+        if (!S.running) brEl('#runAll').click();
+        return {};
+      case 'stop':
+        if (S.running) brEl('#runAll').click();
+        return {};
+      case 'tb': {
+        if (S.running) throw new Error('Đang chạy – dừng trước đã');
+        const sel = brEl('#tbSel');
+        sel.value = String(m.tb);
+        if (sel.value !== String(m.tb)) throw new Error('Không có TB ' + m.tb);
+        brChange(sel);
+        return {};
+      }
+      case 'nav':
+        if (!BR_NAV.includes(m.id)) throw new Error('Lệnh không hợp lệ');
+        brEl('#' + m.id).click();
+        return {};
+      case 'stage': {
+        if (S.running) throw new Error('Đang chạy – dừng trước đã');
+        if (m.tb != null && String(S.cur) !== String(m.tb)) {
+          const sel = brEl('#tbSel');
+          sel.value = String(m.tb);
+          brChange(sel);
+        }
+        const st = brEl('#tbStage');
+        brPre({ confirm: Array.isArray(m.confirm) ? m.confirm.slice() : [], prompt: typeof m.reason === 'string' ? m.reason : null });
+        st.value = String(m.v);
+        brChange(st);
+        return {};
+      }
+      case 'opt': {
+        const kind = BR_OPT[m.id];
+        if (!kind) throw new Error('Tùy chọn không hợp lệ');
+        let el = root.querySelector('#' + m.id);
+        if (!el) {
+          S.tab = 'bn'; // các ô cài đặt nằm ở tab Biên nhận của khung ẩn
+          render();
+          el = brEl('#' + m.id);
+        }
+        if (kind === 'c') el.checked = !!m.value;
+        else el.value = String(m.value == null ? '' : m.value);
+        if (m.id === 'optXa') brPre({ confirm: [true] });
+        brChange(el);
+        return {};
+      }
+      case 'ldopt': {
+        // ô của bảng Lãnh đạo (tài khoản bước 4, chờ, chạy liên tục…) – theo id trong khung ẩn
+        const el = brEl('#ldBox #' + String(m.id).replace(/[^\w-]/g, ''));
+        if (el.type === 'checkbox') el.checked = !!m.value;
+        else el.value = String(m.value == null ? '' : m.value);
+        brChange(el);
+        return {};
+      }
+      case 'fill': {
+        const tabOf = { bienNhan: 'bn', chu: 'chu', thua: 'thua', gt: 'gt' };
+        if (!tabOf[m.kind]) throw new Error('Mục không hợp lệ');
+        S.tab = tabOf[m.kind];
+        render();
+        brEl(`#content [data-fill="${m.kind}"]${m.i != null ? `[data-i="${parseInt(m.i, 10)}"]` : ''}`).click();
+        return {};
+      }
+      case 'click': {
+        const b = root.querySelector(`[data-bid="${String(m.bid).replace(/\D/g, '')}"]`);
+        if (!b) throw new Error('Nút này không còn');
+        if (m.confirm || m.prompt != null) brPre({ confirm: Array.isArray(m.confirm) ? m.confirm.slice() : [], prompt: typeof m.prompt === 'string' ? m.prompt : null });
+        b.click();
+        return {};
+      }
+      case 'clearAsks':
+        BR.asks = [];
+        return {};
+      default:
+        throw new Error('Lệnh không hợp lệ: ' + m.cmd);
+    }
+  }
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || msg.type !== 'vdn-cmd' || !host.isConnected) return;
+    (async () => {
+      try {
+        const r = await brCmd(msg);
+        brSoon();
+        sendResponse({ ok: true, ...r });
+      } catch (e) {
+        sendResponse({ ok: false, error: String((e && e.message) || e) });
+      }
+    })();
+    return true;
+  });
+  brSoon();

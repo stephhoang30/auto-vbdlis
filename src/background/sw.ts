@@ -1,0 +1,208 @@
+// Bộ chạy nền (service worker).
+// - Chuyển lệnh của máy điền tới các khung của trang VBDLIS (bộ điền filler.js, thư viện np-lib.js, page-setter.js).
+// - Giữ trạng thái đang chạy của từng tab (chrome.storage.session) cho bảng bên đọc.
+// - Bấm biểu tượng tiện ích → mở bảng bên.
+// Phần định tuyến `vbdlis-ln-*` giữ đúng hành vi của background.js bản 1.0.3.
+
+declare function importScripts(...urls: string[]): void;
+declare const vbdlisPageSetter: (...a: any[]) => any;
+declare const vbdlisFireSelect2: (...a: any[]) => any;
+declare const vbdlisArmFile: (...a: any[]) => any;
+
+importScripts('page-setter.js'); // vbdlisPageSetter, vbdlisFireSelect2, vbdlisArmFile (chạy trong trang)
+
+const VBDLIS = /^https:\/\/bgi\.mplis\.gov\.vn\//i;
+const liveKey = (tabId: number) => `live:${tabId}`;
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+});
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
+});
+// trang rời VBDLIS → trạng thái của tab đó không còn đúng
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === 'loading' && tab && !VBDLIS.test(tab.url || '')) chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
+});
+
+// Lỗi của Chrome → câu tiếng Việt dễ hiểu
+function friendlyError(e: any): string {
+  const m = String((e && e.message) || e);
+  if (/Cannot access|must request permission|Missing host permission|cannot be scripted/i.test(m)) return 'Tiện ích chưa có quyền trên trang này. Tải lại trang VBDLIS.';
+  if (/No tab with id|Frame with ID|was removed|No frame/i.test(m)) return 'Trang vừa tải lại hoặc đã đóng.';
+  return m;
+}
+
+// Chạy bộ điền trong các khung của tab, trả kết quả thô (kèm frameId).
+// allFrames tự bỏ qua khung không có quyền; chỉ khi chèn file thất bại mới chạy riêng khung chính.
+// Lệnh đã bắt đầu chạy thì KHÔNG chạy lại (tránh bấm "Thêm thửa đất" hai lần).
+async function execRaw(tabId: number, msg: any) {
+  let allFrames = true;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['filler.js'] });
+  } catch (e) {
+    allFrames = false;
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['filler.js'] });
+  }
+  return chrome.scripting.executeScript({
+    target: { tabId, allFrames },
+    func: (m: any) => ((window as any).__vbdlisCl ? (window as any).__vbdlisCl.run(m) : null),
+    args: [msg],
+  });
+}
+
+// Ô chọn select2 mà trang chỉ nghe sự kiện "select2:select" → bắn sự kiện đó trong trang
+async function fireSelect2(tabId: number, label: string) {
+  const res: any[] = await execRaw(tabId, { type: 'vbdlis-ln-act', action: 'markSelect', label });
+  const hits = res.filter((r) => r && r.result && r.result.ok);
+  if (hits.length !== 1) return [{ ok: false, why: hits.length ? 'thấy nhiều ô ' + label : 'không thấy ô ' + label }];
+  const hit = hits[0];
+  const [p] = await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [hit.frameId] },
+    world: 'MAIN',
+    func: vbdlisFireSelect2,
+    args: [hit.result.id],
+  });
+  return [p && p.result];
+}
+
+// Chạy trong các khung, kèm bước 2 cho lệnh điền.
+async function runInFrames(tabId: number, msg: any) {
+  const res: any[] = await execRaw(tabId, msg);
+  // Bước 2: ô ngày / ô số "m²" / ô trang không giữ giá trị → điền bằng thư viện của trang rồi kiểm tra lại
+  if (msg.type === 'vbdlis-ln-fill') {
+    for (const r of res) {
+      const out = r && r.result;
+      if (!out || !out.retry || !out.retry.length) continue;
+      try {
+        const [p] = await chrome.scripting.executeScript({
+          target: { tabId, frameIds: [r.frameId] },
+          world: 'MAIN',
+          func: vbdlisPageSetter,
+          args: [out.retry],
+        });
+        const [v] = await chrome.scripting.executeScript({
+          target: { tabId, frameIds: [r.frameId] },
+          func: (t: any, m: any) => ((window as any).__vbdlisCl ? (window as any).__vbdlisCl.verify(t, m) : null),
+          args: [out.token, (p && p.result) || []],
+        });
+        if (v && v.result) r.result = v.result;
+      } catch (e) {
+        // không kiểm tra được → các ô của bước 2 coi như CHƯA chắc chắn
+        for (const it of out.retry) {
+          const x = out.results[it.idx];
+          if (x) {
+            x.ok = false;
+            x.msg = 'chưa kiểm tra được (' + friendlyError(e) + ')';
+          }
+        }
+      }
+    }
+  }
+  return res.map((r) => r && r.result).filter(Boolean);
+}
+
+// tiếng “ting” khi máy điền dừng chờ mà trang chưa cho phát tiếng (trang vừa tải lại): trang ẩn offscreen.html phát
+let offscreenReady: Promise<void> | null = null;
+async function beepOffscreen(kind: string) {
+  if (!chrome.offscreen) return { ok: false, error: 'trình duyệt chưa hỗ trợ trang ẩn (offscreen)' };
+  // Chrome tự đóng trang ẩn phát tiếng sau một lúc im lặng → lần gửi sau lỗi → tạo lại trang ẩn rồi gửi lại 1 lần
+  let err = '';
+  for (let lan = 0; lan < 2; lan++) {
+    try {
+      if (!offscreenReady)
+        offscreenReady = chrome.offscreen
+          .createDocument({ url: 'offscreen.html', reasons: ['AUDIO_PLAYBACK' as chrome.offscreen.Reason], justification: 'Phát tiếng báo khi tiện ích dừng chờ người dùng' })
+          .catch((e) => {
+            // đã có sẵn (service worker vừa khởi động lại) → dùng luôn
+            if (!/single offscreen|already|only one/i.test(String((e && e.message) || e))) throw e;
+          });
+      await offscreenReady;
+      const r = await chrome.runtime.sendMessage({ type: 'vbdlis-ln-offscreen-beep', kind: kind === 'bad' ? 'bad' : 'ok' });
+      if (r && r.ok) return r;
+      err = (r && r.error) || 'trang ẩn không trả lời';
+    } catch (e: any) {
+      err = String((e && e.message) || e);
+    }
+    offscreenReady = null;
+  }
+  return { ok: false, error: err };
+}
+
+async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<any> {
+  const tab = sender.tab;
+  const tabId = tab ? tab.id : null;
+  switch (msg.type) {
+    // ----- trạng thái đang chạy của máy điền (lớp nối) -----
+    case 'vdn-live': {
+      if (tabId == null) return { ok: false };
+      await chrome.storage.session.set({ [liveKey(tabId)]: { ...msg.live, tabId, windowId: tab.windowId, incog: !!tab.incognito } });
+      return { ok: true };
+    }
+    // ----- máy điền hỏi -----
+    case 'vbdlis-ln-shown':
+      return { ok: true }; // bản mới không có ẩn/hiện bảng trong trang
+    case 'vbdlis-ln-whoami':
+      return { ok: true, tabId, incognito: !!(tab && tab.incognito) };
+    case 'vbdlis-ln-claim': {
+      // bật Tự động ở tab này → chỉ tab này tự chạy (cửa sổ ẩn danh giữ tab riêng)
+      await chrome.storage.local.set({ [tab && tab.incognito ? 'tbAutoTabAn' : 'tbAutoTab']: tabId });
+      return { ok: true, tabId };
+    }
+    case 'vbdlis-ln-beep':
+      return beepOffscreen(msg.kind);
+    case 'vbdlis-ln-badge': {
+      if (tabId != null) {
+        await chrome.action.setBadgeBackgroundColor({ tabId, color: '#b45309' });
+        await chrome.action.setBadgeText({ tabId, text: String(msg.text || '').slice(0, 3) });
+      }
+      return { ok: true };
+    }
+    case 'vbdlis-ln-config':
+      return { ok: true, config: {} }; // bản mới: tài khoản nhận đặt trong Cài đặt, không đọc file cấu hình
+    case 'vbdlis-ln-sample':
+      return { ok: true, text: '[]' }; // bản mới: dữ liệu nạp từ bảng bên, không đọc thư mục data
+    case 'vbdlis-ln-fill':
+    case 'vbdlis-ln-scan':
+    case 'vbdlis-ln-act':
+      return { ok: true, frames: await runInFrames(tabId, msg) };
+    case 'vbdlis-ln-np-lib': {
+      // bước riêng của Lục Nam (Thêm → Hộ gia đình + Chủ hộ): np-lib.js chạy trong trang (khung chính, world MAIN,
+      // dùng jQuery / Select2 của trang); chỉ thao tác giao diện như người dùng
+      await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['np-lib.js'] });
+      const [r] = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: 'MAIN',
+        func: (s: string, a: any) => (window as any).__vbd.run(s, a),
+        args: [String(msg.step || ''), { ...(msg.args || {}), __delay: 1500 }],
+      });
+      return (r && r.result) || { ok: false, error: 'không nhận được kết quả (trang vừa chuyển?)' };
+    }
+    case 'vbdlis-ln-rec-inject':
+      await chrome.scripting.executeScript({ target: { tabId }, files: ['recorder.js'] });
+      return { ok: true };
+    case 'vbdlis-ln-select2':
+      return { ok: true, frames: await fireSelect2(tabId, msg.label) };
+    case 'vbdlis-ln-arm-file': {
+      // đính kèm file quét: cài móc trong trang (world MAIN) để nút “Tải lên” dùng file tiện ích đã đặt sẵn
+      const [r] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [sender.frameId || 0] },
+        world: 'MAIN',
+        func: vbdlisArmFile,
+      });
+      return { ok: true, result: r && r.result };
+    }
+    default:
+      return { ok: false, error: 'Lệnh không hợp lệ' };
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || typeof msg.type !== 'string') return;
+  if (msg.type === 'vbdlis-ln-offscreen-beep') return; // của trang ẩn
+  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live') return;
+  handle(msg, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: friendlyError(e) }));
+  return true; // trả lời bất đồng bộ
+});
