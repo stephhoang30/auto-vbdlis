@@ -1,0 +1,22 @@
+{
+  "name": "vbdlis-dien-nhanh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiện ích Chrome điền nhanh hồ sơ trên VBDLIS từ dữ liệu Excel",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "pack": "node build.mjs --store"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.5"
+  }
+}

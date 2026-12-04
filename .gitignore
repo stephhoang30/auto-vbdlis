@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.zip
+.DS_Store
+# dữ liệu thật không đưa lên git
+/data/
+cau-hinh.local.json
