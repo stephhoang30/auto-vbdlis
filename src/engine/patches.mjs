@@ -91,6 +91,31 @@ export const patches = [
     // Điều kiện và thời hạn giữ nguyên; lần soát đầu vẫn là ngay lập tức như cũ.
     apply: (src) => replaceExact(src, '      await new Promise((r) => setTimeout(r, 250));\n', '      await new Promise((r) => setTimeout(r, 80));\n', 1, 'soat-nhip-nhanh'),
   },
+  {
+    name: 'gt-da-tai-that',
+    // Nhập Phần 2 (05/12): dòng Giấy tờ đính kèm của trang Tiếp nhận luôn có sẵn nút “Xem lại” (#btnReview) bị ẩn → bản cũ tưởng file đã tải xong
+    // ngay khi vừa thêm dòng, bấm “Lưu hồ sơ” lúc file chưa lên → hồ sơ lưu không có file. Nay chỉ tính là đã tải khi nút hiện ra hoặc ô tepDinhKem có giá trị.
+    apply: (src) =>
+      replaceExact(
+        src,
+        `uploaded: () => !!(tr.querySelector('#btnReview, a[type="delete"]') || (tr.querySelector('input[name="tepDinhKem"]') || {}).value),`,
+        `uploaded: () => !!([...tr.querySelectorAll('#btnReview, a[type="delete"]')].some(shownEl) || (tr.querySelector('input[name="tepDinhKem"]') || {}).value),`,
+        1,
+        'gt-da-tai-that'
+      ),
+  },
+  {
+    name: 'gt-thieu-thi-hoan',
+    // Tự động mà hàng chờ thiếu file DDK/TBXN của TB: bản cũ vẫn Lưu hồ sơ (hồ sơ không có file, phải gắn tay sau). Nay tạm hoãn TB đó, chưa lưu.
+    apply: (src) =>
+      replaceExact(
+        src,
+        '        const g = await ganGiayToTN(tb, cur, stopIf);\n        (g.thieu ? cur.skip : cur.ok)(g.text);\n',
+        "        const g = await ganGiayToTN(tb, cur, stopIf);\n        if (g.thieu && AUTO()) throw new Error('Giấy tờ đính kèm chưa đủ – ' + g.text);\n        (g.thieu ? cur.skip : cur.ok)(g.text);\n",
+        1,
+        'gt-thieu-thi-hoan'
+      ),
+  },
 ];
 
 /** Áp mọi bản vá rồi chèn lớp nối vào cuối closure. */
