@@ -2,6 +2,8 @@
 // Máy điền chạy trong trang VBDLIS (không cần mở bảng này); bảng đọc chrome.storage và gửi lệnh `vdn-cmd`.
 import {
   SCANF,
+  baoCaoCount,
+  baoCaoFile,
   buildBackup,
   bytesToB64,
   exportDataCsv,
@@ -35,7 +37,7 @@ interface Sheet {
   title: string;
   text?: string;
   kv?: [string, string][];
-  input?: { value: string; placeholder?: string };
+  input?: { value: string; placeholder?: string; type?: 'text' | 'date'; label?: string };
   /** nút xếp dọc (nhiều lựa chọn) hay ngang (Hủy / Đồng ý) */
   col?: boolean;
   btns: { label: string; pri?: boolean; bad?: boolean; run?: (input: string) => void | Promise<void> }[];
@@ -242,7 +244,7 @@ function linesHtml(lines: LiveLine[]): string {
 
 function footHtml(): string {
   if (S.view === 'ds')
-    return `<div class="tools"><button class="btn" data-a="import">${ic('up')}Nạp Excel</button><button class="btn" data-a="exportP"${S.data.length ? '' : ' disabled'}>${ic('dl')}Xuất tiến độ</button></div>`;
+    return `<div class="tools"><button class="btn" data-a="import">${ic('up')}Nạp Excel</button><button class="btn" data-a="exportP"${S.data.length ? '' : ' disabled'}>${ic('dl')}Tiến độ</button><button class="btn" data-a="report"${S.data.length ? '' : ' disabled'}>${ic('doc')}Báo cáo</button></div>`;
   if (S.view !== 'hoso') return '';
   const l = S.live;
   if (!l) return '';
@@ -409,7 +411,7 @@ function caidatHtml(): string {
   const auto = isLd()
     ? `<div class="card grp"><h3>Tự động</h3>${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div>`
     : `<div class="card grp"><h3>Tự động</h3>${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div>`;
-  const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('clearData', 'Xóa dữ liệu')}</div>`;
+  const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('clearData', 'Xóa dữ liệu')}</div>`;
   const about = `<div class="card grp"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
   return acc + auto + data + about;
 }
@@ -417,7 +419,8 @@ function caidatHtml(): string {
 // ---------- hộp hỏi ----------
 function sheetHtml(s: Sheet): string {
   const kv = s.kv ? `<div class="kv">${s.kv.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>` : '';
-  const input = s.input ? `<input type="text" id="sheetIn" value="${esc(s.input.value)}" placeholder="${esc(s.input.placeholder || '')}" autocomplete="off">` : '';
+  const box = s.input ? `<input type="${s.input.type || 'text'}" id="sheetIn" value="${esc(s.input.value)}" placeholder="${esc(s.input.placeholder || '')}" autocomplete="off">` : '';
+  const input = s.input && s.input.label ? `<label class="fld"><span>${esc(s.input.label)}</span>${box}</label>` : box;
   const btns = s.btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}${b.bad ? ' bad' : ''}" data-a="sheet" data-i="${i}">${esc(b.label)}</button>`).join('');
   return `<div class="sheet" role="dialog" aria-modal="true"><h2>${esc(s.title)}</h2>${s.text ? `<div class="q">${esc(s.text)}</div>` : ''}${kv}${input}<div class="${s.col ? 'col' : 'btns'}">${btns}</div></div>`;
 }
@@ -583,6 +586,21 @@ function stageSheet(id: string) {
   S.sheet = { title: `TB ${id}`, col: true, btns };
 }
 
+/** Báo cáo Bàn giao Kê khai đăng ký (.xlsx đúng mẫu nhập của hệ thống): chọn hồ sơ đã trả hay tất cả */
+function reportSheet() {
+  if (!S.data.length) return;
+  const c = baoCaoCount(S.data, S.stage);
+  const run = (chi: 'xong' | 'tatca') => (ngayTB: string) => {
+    const f = baoCaoFile(S.data, S.stage, { chi, ngayTB });
+    download(f.name, f.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    toast(`${f.tb} hồ sơ · ${f.n} thửa`);
+  };
+  const btns: Sheet['btns'] = [];
+  if (c.xong.thua) btns.push({ label: `Đã trả · ${c.xong.tb} hồ sơ · ${c.xong.thua} thửa`, pri: true, run: run('xong') });
+  btns.push({ label: `Tất cả · ${c.tatca.tb} hồ sơ · ${c.tatca.thua} thửa`, pri: !c.xong.thua, run: run('tatca') }, { label: 'Hủy' });
+  S.sheet = { title: 'Báo cáo bàn giao', input: { value: '', type: 'date', label: 'Ngày thông báo' }, col: true, btns };
+}
+
 function autoSheet() {
   const o = opts();
   const kv: [string, string][] = isLd() ? [['Vai trò', 'Lãnh đạo'], ['Bước 4', String(o.ctB4 || o.ctCV || 'chưa đặt')]] : [['Vai trò', 'Chuyên viên'], ['Chuyên viên', String(o.ctCV || 'chưa đặt')], ['Lãnh đạo', String(o.ctLD || 'chưa đặt')]];
@@ -669,6 +687,9 @@ async function onAct(a: string, el: HTMLElement) {
       download(f.name, f.bytes, 'text/csv');
       break;
     }
+    case 'report':
+      reportSheet();
+      break;
     case 'backup':
       await doBackup();
       break;
