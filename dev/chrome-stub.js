@@ -1,0 +1,123 @@
+// Giả lập chrome.* để xem bảng bên ngoài Chrome (node build.mjs --preview → dist/xem-thu/index.html#run).
+// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | empty | off
+(() => {
+  const sc = (location.hash || '#run').slice(1);
+  const now = Date.now();
+  const names = ['Nguyễn Văn An', 'Trần Thị Bình', 'Lê Văn Cường', 'Phạm Thị Dung', 'Hoàng Văn Em', 'Đỗ Thị Giang', 'Vũ Văn Hải', 'Bùi Thị Khuê', 'Ngô Văn Long', 'Đặng Thị Mai'];
+  const loai = ['ONT', 'LUC', 'LUC', 'BHK', 'LUC', 'CLN'];
+  const data = names.map((hoTen, k) => {
+    const tb = String(944 + k);
+    const n = [3, 1, 5, 3, 14, 2, 4, 1, 2, 6][k];
+    const thua = Array.from({ length: n }, (_, i) => ({ soTo: String(38 + (i % 3)), soThua: String(11 + k * 7 + i * 13), dienTich: (96.5 + i * 107.3 + k * 11).toFixed(1).replace('.', ','), mdsd: loai[i % loai.length] }));
+    return {
+      tb,
+      soBienNhan: `KH 2959.07444.${thua[0].soTo}.${thua[0].soThua}`,
+      nguoiNop: { hoTen },
+      chu: k % 3 === 1 ? [{ hoTen, namSinh: String(1960 + k) }, { hoTen: names[(k + 5) % names.length], namSinh: String(1964 + k) }] : [{ hoTen, namSinh: String(1960 + k) }],
+      thua,
+    };
+  });
+  const t = (m) => now - m * 60000;
+  const full = (m) => ({ tn: t(m + 40), cv: t(m + 38), don: t(m + 30), htClick: t(m + 29), ld: t(m + 28), kq: t(m + 12), quet: t(m + 8), trk: t(m + 5), tra: t(m + 1), xong: t(m) });
+  const stage = {
+    944: full(64),
+    945: { tn: t(90), cv: t(88), hoan: { at: t(80), lyDo: 'GCN biến động' } },
+    946: full(41),
+    947: full(22),
+    948: { tn: t(9), cv: t(8), nhap: data[4].thua.slice(0, 9).map((x) => `${x.soTo}|${x.soThua}`) },
+    949: { tn: t(30), cv: t(29), don: t(20), htClick: t(19), ld: t(18) },
+    950: { tn: t(50), cv: t(49), don: t(45), htClick: t(44), ld: t(43), kq: t(15) },
+    951: { tn: t(12), lech: 2 },
+  };
+  const done = { '948|chu0': true, '948|chu1': true };
+  const q = [];
+  [947, 948, 949, 950, 951].forEach((id, i) => {
+    const x = data.find((y) => y.tb === String(id));
+    const pair = `${x.thua[0].soTo}|${x.thua[0].soThua}`;
+    q.push({ id: 'fa' + i, name: `${x.soBienNhan}.DDK.pdf`, size: 512000 + i * 9000, type: 'application/pdf', kind: 'don', pairs: [pair], at: now });
+    if (id !== 950) q.push({ id: 'fb' + i, name: `${x.soBienNhan}.TBXN.pdf`, size: 204800 + i * 7000, type: 'application/pdf', kind: 'tbxn', pairs: [pair], at: now });
+  });
+  q.push({ id: 'fz', name: 'KH 2959.07444.99.1.DDK.pdf', size: 300000, type: 'application/pdf', kind: 'don', pairs: ['99|1'], at: now });
+
+  const live = {
+    v: 1, ver: 'LN-1.0.3', tabId: 7, windowId: 1, incog: false, path: '/dc/NhapDonDangKy', role: sc === 'ld' ? 'ld' : 'cv', ready: true,
+    autoOn: sc !== 'off', auto: sc !== 'off', running: sc === 'run', busy: false, stopReq: false, cur: sc === 'hoan' ? '945' : '948', recv: '948', curBy: '', sig: 'don',
+    need: sc === 'ask', status: { text: sc === 'ask' ? 'Chờ trả lời' : sc === 'run' ? 'Lưu thửa 38 / 127' : 'Sẵn sàng', bad: false }, note: '',
+    evt: [], result: [], ld: [], holds: [], asks: [], scanN: q.length, at: now,
+  };
+  if (sc === 'ask') {
+    live.result = [
+      { cls: 'ok', text: 'Chủ 1: 9 ô khớp' },
+      { cls: 'warn', text: 'Giấy tờ tùy thân đã tồn tại – 3 bản ghi trùng số CCCD', acts: [{ bid: '1', label: '⏸ Tạm hoãn', pri: false, act: 'hoan', tb: '948', off: false }, { bid: '2', label: 'Đồng ý, làm tiếp', pri: true, act: 'go', tb: '948', off: false }] },
+    ];
+  }
+  if (sc === 'ld') {
+    live.ld = [
+      { cls: 'sum', text: 'Còn 4 hồ sơ ở bước Lãnh đạo' },
+      { rows: [{ cells: ['Hồ sơ', 'Trạng thái'], head: true, cls: '', tb: '' }, { cells: ['KH 2959.07444.38.11', 'đã chuyển bước 4'], head: false, cls: '', tb: '' }, { cells: ['KH 2959.07444.39.24', 'đang ký duyệt'], head: false, cls: '', tb: '' }] },
+    ];
+    live.status = { text: 'Đang ký duyệt KH 2959.07444.39.24', bad: false };
+    live.running = true;
+  }
+  const opts = { vaiTro: sc === 'ld' ? 'ld' : 'cv', ctCV: 'bgi.cv_demo', ctLD: 'bgi.ld_demo', autoAck: sc === 'ask', tuDong: sc !== 'off' };
+  const local = sc === 'empty' ? {} : { tbData: data, tbStage: stage, tbDone: done, tbOpts: opts, scanQ: q, tbBakAt: t(53), tbCur: '948' };
+  const session = sc === 'empty' ? {} : { 'live:7': live };
+
+  const subs = [];
+  const fire = (area, ch) => subs.forEach((f) => f(ch, area));
+  const area = (store, name) => ({
+    async get(keys) {
+      if (keys == null) return { ...store };
+      const out = {};
+      (Array.isArray(keys) ? keys : [keys]).forEach((k) => k in store && (out[k] = store[k]));
+      return out;
+    },
+    async set(obj) {
+      const ch = {};
+      for (const [k, v] of Object.entries(obj)) {
+        ch[k] = { oldValue: store[k], newValue: v };
+        store[k] = JSON.parse(JSON.stringify(v));
+      }
+      fire(name, ch);
+    },
+    async remove(keys) {
+      const ch = {};
+      (Array.isArray(keys) ? keys : [keys]).forEach((k) => {
+        ch[k] = { oldValue: store[k] };
+        delete store[k];
+      });
+      fire(name, ch);
+    },
+  });
+  const setLive = (p) => chrome.storage.session.set({ 'live:7': { ...session['live:7'], ...p, at: Date.now() } });
+
+  window.chrome = {
+    runtime: { getManifest: () => ({ version: '1.0.0' }) },
+    extension: { inIncognitoContext: false },
+    storage: { local: area(local, 'local'), session: area(session, 'session'), onChanged: { addListener: (f) => subs.push(f) } },
+    windows: { getCurrent: async () => ({ id: 1 }) },
+    tabs: {
+      query: async () => [{ id: 7 }],
+      onActivated: { addListener() {} },
+      async sendMessage(tabId, m) {
+        if (!session['live:7']) throw new Error('Receiving end does not exist');
+        if (m.cmd === 'auto') await setLive({ autoOn: m.on, auto: m.on });
+        else if (m.cmd === 'run') await setLive({ running: true });
+        else if (m.cmd === 'stop') await setLive({ running: false });
+        else if (m.cmd === 'tb') await setLive({ cur: String(m.tb) });
+        else if (m.cmd === 'click') await setLive({ need: false, result: [], running: true });
+        else if (m.cmd === 'stage') {
+          const s = { ...local.tbStage };
+          const r = { ...(s[m.tb] || {}) };
+          delete r.hoan;
+          delete r.xong;
+          if (m.v === 'hoan') r.hoan = { at: Date.now(), lyDo: m.reason || '' };
+          if (m.v === 'xong') r.xong = Date.now();
+          s[m.tb] = r;
+          await chrome.storage.local.set({ tbStage: s });
+        }
+        return { ok: true };
+      },
+    },
+  };
+})();

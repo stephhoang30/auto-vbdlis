@@ -1,0 +1,850 @@
+// Bảng bên (Side Panel): xem máy điền đang ở bước nào, điều khiển, nạp / xuất dữ liệu.
+// Máy điền chạy trong trang VBDLIS (không cần mở bảng này); bảng đọc chrome.storage và gửi lệnh `vdn-cmd`.
+import {
+  SCANF,
+  buildBackup,
+  bytesToB64,
+  exportDataCsv,
+  importFiles,
+  intakeScanFiles,
+  isQueued,
+  isScanFile,
+  mergeScanQ,
+  mergeStage,
+  mergeTplRestore,
+  newScanId,
+  parseBackup,
+  progressCsvFile,
+  queueEntryFor,
+  removeTbs,
+  scanFileValue,
+  scanPick,
+  tbPairs,
+  validScanQ,
+  whoOf,
+} from '../data';
+import type { Cmd, CmdReply, Live, LiveAsk, LiveLine } from '../shared/protocol';
+import { liveKey } from '../shared/protocol';
+import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
+import type { Opts, ScanQEntry, StageRec, Tb } from '../shared/types';
+
+type View = 'hoso' | 'ds' | 'tep' | 'caidat';
+type Filter = 'all' | 'dang' | 'xong' | 'hoan' | 'loi';
+
+interface Sheet {
+  title: string;
+  text?: string;
+  kv?: [string, string][];
+  input?: { value: string; placeholder?: string };
+  /** nút xếp dọc (nhiều lựa chọn) hay ngang (Hủy / Đồng ý) */
+  col?: boolean;
+  btns: { label: string; pri?: boolean; bad?: boolean; run?: (input: string) => void | Promise<void> }[];
+}
+
+const S = {
+  view: 'hoso' as View,
+  data: [] as Tb[],
+  stage: {} as Record<string, StageRec>,
+  done: {} as Record<string, unknown>,
+  optsN: {} as Opts,
+  optsAn: {} as Opts,
+  scanQ: [] as ScanQEntry[],
+  bakAt: 0,
+  tbCur: null as string | null,
+  lives: {} as Record<string, Live>,
+  live: null as Live | null,
+  winId: -1,
+  activeTab: -1,
+  pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
+  pinCur: null as string | null,
+  open: new Set<string>(),
+  q: '',
+  filter: 'all' as Filter,
+  logOpen: false,
+  sheet: null as Sheet | null,
+  busy: '',
+  pending: null as { cmd: Cmd; t0: number; answers: boolean[] } | null,
+};
+
+const $ = (id: string) => document.getElementById(id) as HTMLElement;
+const esc = (s: unknown): string =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ic = (name: string): string => `<svg><use href="#i-${name}"/></svg>`;
+const pad = (n: number) => String(n).padStart(2, '0');
+/** giờ:phút nếu trong ngày, không thì ngày/tháng */
+function hm(ts: unknown): string {
+  const n = Number(ts) || 0;
+  if (!n) return '';
+  const d = new Date(n);
+  const now = new Date();
+  return d.toDateString() === now.toDateString() ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+const mb = (bytes: number): string => (bytes >= 1048576 ? `${Math.round(bytes / 104857.6) / 10} MB`.replace('.', ',') : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+/** chữ của máy điền: bỏ biểu tượng trang trí */
+const plain = (s: unknown): string =>
+  String(s ?? '')
+    .replace(/[\p{Extended_Pictographic}️▶⏸⚡]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+const cache = new WeakMap<Element, string>();
+function patch(el: Element | null, html: string) {
+  if (!el || cache.get(el) === html) return;
+  cache.set(el, html);
+  el.innerHTML = html;
+}
+
+// ---------- trạng thái dùng chung ----------
+const incog = (): boolean => (S.live ? !!S.live.incog : !!(chrome.extension && chrome.extension.inIncognitoContext));
+const kOpts = (): 'tbOpts' | 'tbOptsAn' => (incog() ? 'tbOptsAn' : 'tbOpts');
+const opts = (): Opts => (incog() ? S.optsAn : S.optsN);
+const isLd = (): boolean => opts().vaiTro === 'ld';
+const on = (k: keyof Opts, def: boolean): boolean => (def ? opts()[k] !== false : opts()[k] === true);
+
+function pickLive() {
+  const all = Object.values(S.lives).filter((l) => l && l.tabId != null && (S.winId < 0 || l.windowId === S.winId));
+  const newest = (a: Live, b: Live) => (b.at || 0) - (a.at || 0);
+  S.live = all.find((l) => l.tabId === S.activeTab) || all.filter((l) => l.autoOn).sort(newest)[0] || all.sort(newest)[0] || null;
+}
+
+const curId = (): string | null => {
+  const has = (id: unknown) => id != null && S.data.some((x) => String(x.tb) === String(id));
+  if (has(S.pin)) return String(S.pin);
+  if (S.live && has(S.live.cur)) return String(S.live.cur);
+  if (has(S.tbCur)) return String(S.tbCur);
+  return S.data.length ? String(S.data[0].tb) : null;
+};
+const tbOf = (id: string | null): Tb | null => (id == null ? null : S.data.find((x) => String(x.tb) === id) || null);
+const recOf = (id: string | null): StageRec => (id != null && S.stage[id]) || {};
+const followsEngine = (id: string | null): boolean => !!S.live && id != null && String(S.live.cur) === id;
+
+/** dòng của máy điền cần người dùng: báo lỗi / cảnh báo / có nút */
+const askLines = (l: Live | null): LiveLine[] => (l ? [...l.evt, ...l.result].filter((x) => (x.acts && x.acts.length) || x.cls === 'bad' || x.cls === 'warn') : []);
+const needsYou = (id: string | null): boolean => {
+  const l = S.live;
+  if (!l || !followsEngine(id)) return false;
+  return l.need || l.holds.some((h) => h.tb === id);
+};
+
+// ---------- gửi lệnh cho máy điền ----------
+let toastT: ReturnType<typeof setTimeout> | null = null;
+function toast(text: string, bad = false) {
+  const el = $('toast');
+  el.textContent = text;
+  el.className = 'toast' + (bad ? ' bad' : '');
+  el.hidden = !text;
+  if (toastT) clearTimeout(toastT);
+  if (text) toastT = setTimeout(() => (el.hidden = true), bad ? 9000 : 4000);
+}
+
+async function send(cmd: Cmd, track = false): Promise<CmdReply> {
+  const l = S.live;
+  if (!l || l.tabId == null) {
+    toast('Chưa mở VBDLIS', true);
+    return { ok: false };
+  }
+  if (track) S.pending = { cmd, t0: Date.now() - 50, answers: ((cmd as any).confirm || []).slice() };
+  try {
+    const r: CmdReply = await chrome.tabs.sendMessage(l.tabId, { type: 'vdn-cmd', ...cmd });
+    if (!r || !r.ok) toast((r && r.error) || 'Máy điền không trả lời', true);
+    return r || { ok: false };
+  } catch (e) {
+    // trang vừa tải lại / tiện ích vừa cập nhật → trạng thái cũ không còn đúng
+    await chrome.storage.session.remove(liveKey(l.tabId)).catch(() => {});
+    toast('Tải lại trang VBDLIS', true);
+    return { ok: false };
+  }
+}
+
+/** máy điền vừa hỏi (confirm / prompt cũ) sau một lệnh của bảng → hỏi lại ở đây rồi gửi lại lệnh kèm câu trả lời */
+function checkAsks() {
+  const p = S.pending;
+  const l = S.live;
+  if (!p || !l || S.sheet) return;
+  if (Date.now() - p.t0 > 8000) {
+    S.pending = null;
+    return;
+  }
+  const a: LiveAsk | undefined = l.asks.filter((x) => x.at >= p.t0).pop();
+  if (!a) return;
+  const again = (extra: Partial<{ confirm: boolean[]; prompt: string }>) => {
+    const cmd = { ...(p.cmd as any), ...extra } as Cmd;
+    void send(cmd, true);
+  };
+  S.sheet = {
+    title: 'Xác nhận',
+    text: plain(a.text),
+    ...(a.kind === 'prompt' ? { input: { value: '' } } : {}),
+    btns: [
+      { label: 'Hủy', run: () => void send({ cmd: 'clearAsks' }) },
+      {
+        label: 'Đồng ý',
+        pri: true,
+        run: (input) => (a.kind === 'prompt' ? again({ confirm: p.answers, prompt: input.trim(), ...({ reason: input.trim() } as any) }) : again({ confirm: [...p.answers, true] })),
+      },
+    ],
+  };
+  S.pending = null;
+}
+
+async function setOpt(patchOpts: Partial<Opts>) {
+  const k = kOpts();
+  const cur = ((await chrome.storage.local.get(k)) as any)[k] || {};
+  await chrome.storage.local.set({ [k]: { ...cur, ...patchOpts } });
+}
+
+// ---------- vẽ: phần chung ----------
+function pillHtml(): string {
+  const l = S.live;
+  if (!l) return `<span class="pill idle">Chưa mở VBDLIS</span>`;
+  if (l.need || (l.cur != null && l.holds.some((h) => h.tb === String(l.cur)))) return `<span class="pill warn"><span class="dot"></span>Cần bạn</span>`;
+  if (l.running) return `<span class="pill run"><span class="dot"></span>Đang chạy</span>`;
+  if (l.auto) return `<span class="pill"><span class="dot"></span>Tự động</span>`;
+  return `<span class="pill idle">Tắt</span>`;
+}
+
+function topHtml(): string {
+  if (S.view === 'caidat')
+    return `<span class="name">Cài đặt</span><span class="seg"><button data-a="role" data-v="cv" class="${isLd() ? '' : 'on'}">Chuyên viên</button><button data-a="role" data-v="ld" class="${isLd() ? 'on' : ''}">Lãnh đạo</button></span>`;
+  if (S.view === 'tep') {
+    const n = S.scanQ.length;
+    const size = S.scanQ.reduce((a, x) => a + (x.size || 0), 0);
+    return `<span class="name">Tệp</span><span class="pill idle">${S.busy ? esc(S.busy) : n ? `${n} tệp · ${mb(size)}` : '0 tệp'}</span>`;
+  }
+  return `<span class="name">${S.view === 'ds' ? 'Danh sách' : 'VBDLIS Điền Nhanh'}</span>${pillHtml()}`;
+}
+
+function navHtml(): string {
+  const need = S.live && (S.live.need || S.live.holds.length) ? 1 : 0;
+  const b = (v: View, icon: string, label: string, badge = 0) =>
+    `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span>${label}</button>`;
+  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + b('tep', 'clip', 'Tệp') + b('caidat', 'gear', 'Cài đặt');
+}
+
+function linesHtml(lines: LiveLine[]): string {
+  return lines
+    .map((l) => {
+      if (l.hr) return '<hr>';
+      if (l.rows)
+        return `<div class="ltab"><table>${l.rows
+          .map((r) => `<tr>${r.cells.map((c) => (r.head ? `<th>${esc(plain(c))}</th>` : `<td>${esc(plain(c))}</td>`)).join('')}</tr>`)
+          .join('')}</table></div>`;
+      const acts = (l.acts || []).filter((a) => plain(a.label));
+      const btns = acts.length
+        ? `<div class="btns">${acts.map((a) => `<button class="btn${a.pri ? ' pri' : ''}" data-a="bid" data-bid="${esc(a.bid)}"${a.off ? ' disabled' : ''}>${esc(plain(a.label))}</button>`).join('')}</div>`
+        : '';
+      const text = plain(l.text);
+      if (!text && !btns) return '';
+      return `<div class="ln ${esc(l.cls || '')}">${esc(text)}${btns}</div>`;
+    })
+    .join('');
+}
+
+function footHtml(): string {
+  if (S.view === 'ds')
+    return `<div class="tools"><button class="btn" data-a="import">${ic('up')}Nạp Excel</button><button class="btn" data-a="exportP"${S.data.length ? '' : ' disabled'}>${ic('dl')}Xuất tiến độ</button></div>`;
+  if (S.view !== 'hoso') return '';
+  const l = S.live;
+  if (!l) return '';
+  const st = l.status;
+  const log = st && st.text ? `<button class="log${st.bad ? ' bad' : ''}" data-a="log"><time>${hm(l.at)}</time><span>${esc(plain(st.text))}</span></button>` : '';
+  const run = l.running
+    ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>`
+    : isLd()
+      ? `<button class="btn" data-a="ldScan">${ic('play')}Quét</button>`
+      : `<button class="btn" data-a="run"${S.data.length ? '' : ' disabled'}>${ic('play')}Chạy</button>`;
+  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}</div>`;
+}
+
+// ---------- vẽ: Hồ sơ ----------
+function subHtml(tb: Tb, kind: 'chu' | 'thua', r: StageRec): string {
+  const can = !!S.live && !S.live.running && followsEngine(String(tb.tb));
+  const fillBtn = (i: number) => (can ? `<button data-a="fill" data-kind="${kind}" data-i="${i}" aria-label="Điền">${ic('play')}</button>` : '');
+  if (kind === 'chu') {
+    const d = chuDone(tb, S.done);
+    return `<div class="sub"><table>${(tb.chu || [])
+      .map((c, i) => `<tr><td class="l">${esc(c.hoTen || '')}</td><td>${esc(c.namSinh || c.ngaySinh || '')}</td><td class="c">${d[i] || r.don ? ic('check') : fillBtn(i)}</td></tr>`)
+      .join('')}</table></div>`;
+  }
+  const d = thuaDone(tb, r, S.done);
+  return `<div class="sub"><table><tr><th>Tờ</th><th>Thửa</th><th>m²</th><th class="l">Loại</th><th class="c"></th></tr>${(tb.thua || [])
+    .map((t, i) => `<tr><td>${esc(t.soTo || '')}</td><td>${esc(t.soThua || '')}</td><td>${esc(t.dienTich || '')}</td><td class="l">${esc(t.mdsd || '')}</td><td class="c">${d[i] || r.don ? ic('check') : fillBtn(i)}</td></tr>`)
+    .join('')}</table></div>`;
+}
+
+function hosoHtml(): string {
+  const l = S.live;
+  if (isLd()) {
+    const lines = l ? [...l.ld, ...l.evt, ...l.result] : [];
+    return lines.length ? `<div class="card logcard"><div class="lines">${linesHtml(lines)}</div></div>` : `<div class="empty">${ic('doc')}</div>`;
+  }
+  if (!S.data.length) return `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
+  const id = curId();
+  const tb = tbOf(id)!;
+  const r = recOf(id);
+  const ask = needsYou(id);
+  const vm = stepsOf(tb, r, S.done, { ask });
+  const total = S.data.length;
+  const nDone = S.data.filter((x) => (S.stage[String(x.tb)] || {}).xong).length;
+  const busy = !!l && l.running && followsEngine(id);
+
+  const batch = `<div class="card batch"><div class="row"><span class="t">Xong</span><b>${nDone}</b><span class="t" style="flex:none">/ ${total}</span></div><div class="bar"><i style="width:${total ? (nDone / total) * 100 : 0}%"></i></div></div>`;
+
+  const steps = `<ol class="steps">${vm.steps
+    .map((s, i) => `<li class="${s.state === 'todo' ? '' : s.state}"><span class="n">${s.state === 'done' ? ic('check') : i + 1}</span>${s.label}</li>`)
+    .join('')}</ol>`;
+
+  let askCard = '';
+  const lines = followsEngine(id) ? askLines(l) : [];
+  if (vm.hoan || ask || lines.some((x) => x.acts && x.acts.length)) {
+    const lyDo = vm.hoan && r.hoan && r.hoan.lyDo ? `<div class="ln">${esc(r.hoan.lyDo)}</div>` : '';
+    const body = lyDo + linesHtml(lines);
+    askCard = `<div class="ask-card in"><div class="h">${ic(vm.hoan ? 'pause' : 'alert')}${vm.hoan ? 'Tạm hoãn' : 'Cần bạn'}</div>${body ? `<div class="lines">${body}</div>` : ''}</div>`;
+  }
+
+  const tasks = vm.tasks.length
+    ? `<div class="tasks">${vm.tasks
+        .map((t) => {
+          const opened = t.open && S.open.has(t.open);
+          const row = `<span class="st">${t.state === 'done' ? ic('check') : t.state === 'ask' ? '!' : ''}</span><span class="lb">${t.label}</span>${t.value ? `<span class="v">${t.value}</span>` : ''}${
+            t.open ? `<span class="chev">${ic(opened ? 'down' : 'right')}</span>` : ''
+          }`;
+          const cls = `task ${t.state === 'todo' ? '' : t.state}${t.state === 'now' && busy ? ' spin' : ''}`;
+          return t.open ? `<button class="${cls}" data-a="open" data-k="${t.open}" aria-expanded="${!!opened}">${row}</button>${opened ? subHtml(tb, t.open, r) : ''}` : `<div class="${cls}">${row}</div>`;
+        })
+        .join('')}</div>`
+    : '';
+
+  const who = whoOf(tb);
+  const nThua = (tb.thua || []).length;
+  const meta = [tb.soBienNhan, nThua ? `${nThua} thửa` : '', vm.xong ? hm(r.xong) : ''].filter(Boolean).join(' · ');
+  const card = `<div class="card tb"><div class="tb-head"><div class="tb-id"><div class="no">TB ${esc(tb.tb)}</div>${who ? `<div class="who">${esc(who)}</div>` : ''}${
+    meta ? `<div class="meta">${esc(meta)}</div>` : ''
+  }</div><button class="icon-btn" data-a="more" aria-label="Đánh dấu">${ic('more')}</button><button class="icon-btn" data-a="prev" aria-label="TB trước">${ic('left')}</button><button class="icon-btn" data-a="next" aria-label="TB sau">${ic('right')}</button></div>${steps}${askCard}${tasks}</div>`;
+
+  const log = S.logOpen && l && l.result.length ? `<div class="card logcard"><div class="lines">${linesHtml(l.result)}</div></div>` : '';
+  return batch + card + log;
+}
+
+// ---------- vẽ: Danh sách ----------
+const started = (r: StageRec): boolean => !!(r.tn || r.tnClick || r.cv || r.don || r.ld || stepIndex(r) > 0);
+function inFilter(tb: Tb, f: Filter): boolean {
+  const r = S.stage[String(tb.tb)] || {};
+  if (f === 'xong') return !!r.xong;
+  if (f === 'hoan') return !!r.hoan && !r.xong;
+  if (f === 'loi') return hasError(r);
+  if (f === 'dang') return started(r) && !r.xong && !r.hoan;
+  return true;
+}
+function matchQ(tb: Tb, q: string): boolean {
+  if (!q) return true;
+  const fold = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  const hay = fold([tb.tb, tb.soBienNhan, whoOf(tb), ...(tb.chu || []).map((c) => c.hoTen), ...(tb.thua || []).map((t) => `${t.soTo}.${t.soThua}`)].join(' '));
+  return fold(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+function chipsHtml(): string {
+  const defs: [Filter, string][] = [['all', 'Tất cả'], ['dang', 'Đang làm'], ['xong', 'Xong'], ['hoan', 'Hoãn'], ['loi', 'Lỗi']];
+  return defs.map(([f, label]) => `<button class="chip${S.filter === f ? ' on' : ''}" data-a="chip" data-f="${f}">${label}<b>${S.data.filter((x) => inFilter(x, f)).length}</b></button>`).join('');
+}
+function listHtml(): string {
+  const cur = curId();
+  const rows = S.data.filter((x) => inFilter(x, S.filter) && matchQ(x, S.q));
+  if (!rows.length) return '';
+  return `<div class="card list">${rows
+    .map((tb) => {
+      const id = String(tb.tb);
+      const r = S.stage[id] || {};
+      const passed = stepsDone(r);
+      const at = r.xong ? 5 : stepIndex(r);
+      const err = hasError(r);
+      const bars = STEP_KEYS.map((_, i) => {
+        if (r.xong || passed[i] || i < at) return '<i class="d"></i>';
+        if (i !== at) return '<i></i>';
+        return r.hoan ? '<i class="a"></i>' : err ? '<i class="e"></i>' : started(r) ? '<i class="n"></i>' : '<i></i>';
+      }).join('');
+      const n = (tb.thua || []).length;
+      const tail = r.xong ? hm(r.xong) : r.hoan ? r.hoan.lyDo || 'Hoãn' : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
+      const sub = [n ? `${n} thửa` : '', tail].filter(Boolean).join(' · ');
+      return `<button class="item${id === cur ? ' cur' : ''}" data-a="tb" data-tb="${esc(id)}"><span class="no">${esc(id)}</span><span class="nm">${esc(whoOf(tb))}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mini">${bars}</span></button>`;
+    })
+    .join('')}</div>`;
+}
+
+// ---------- vẽ: Tệp ----------
+function tepHtml(): string {
+  const used = new Set<string>();
+  const rows = S.data
+    .map((tb) => {
+      const pairs = tbPairs(tb);
+      if (!pairs.length) return '';
+      const r = S.stage[String(tb.tb)] || {};
+      const p = scanPick(pairs, S.scanQ);
+      [p.don, p.tbxn, ...p.extra].forEach((x) => x && used.add(x.id));
+      const sent = !!(r.quet || r.trk || r.tra || r.xong);
+      if (!sent && !p.don && !p.tbxn && !S.scanQ.length) return '';
+      const tag = (x: ScanQEntry | null, label: string) => `<span class="tag${sent ? ' sent' : x ? '' : ' miss'}">${label}</span>`;
+      return `<div class="frow"><span class="no">${esc(tb.tb)}</span><span class="nm">${esc(whoOf(tb))}</span>${tag(p.don, 'DDK')}${tag(p.tbxn, 'TBXN')}</div>`;
+    })
+    .join('');
+  const rest = S.scanQ.filter((x) => !used.has(x.id));
+  const orphan = rest.length
+    ? `<div class="card list">${rest
+        .map((x) => `<div class="frow"><span class="no"></span><span class="nm">${esc(x.name)}</span><span class="tag miss">${x.kind === 'don' ? 'DDK' : 'TBXN'}</span><button class="icon-btn" data-a="delFile" data-id="${esc(x.id)}" aria-label="Bỏ tệp">${ic('x')}</button></div>`)
+        .join('')}</div>`
+    : '';
+  const clear = S.scanQ.length ? `<div class="tools"><button class="btn" data-a="clearFiles">${ic('trash')}Xóa hàng chờ</button></div>` : '';
+  return `<button class="drop" id="drop" data-a="pickDir">${ic('up')}<b>${S.busy ? esc(S.busy) : 'Thả thư mục PDF'}</b></button>${rows ? `<div class="card list">${rows}</div>` : ''}${orphan}${clear}`;
+}
+
+// ---------- vẽ: Cài đặt ----------
+function caidatHtml(): string {
+  const o = opts();
+  const text = (k: keyof Opts, label: string, ph = '') => `<label class="set"><span class="lb">${label}</span><input type="text" data-k="${k}" value="${esc(o[k] || '')}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off"></label>`;
+  const tog = (k: keyof Opts, label: string, def: boolean) => `<button class="set" data-a="tog" data-k="${k}" data-def="${def ? 1 : 0}" role="switch" aria-checked="${on(k, def)}"><span class="lb">${label}</span><span class="sw${on(k, def) ? ' on' : ''}"><i></i></span></button>`;
+  const seg = (k: keyof Opts, label: string, cur: string, items: [string, string][]) =>
+    `<div class="set"><span class="lb">${label}</span><span class="seg">${items.map(([v, t]) => `<button data-a="seg" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
+  const row = (a: string, label: string, val = '') => `<button class="set" data-a="${a}"><span class="lb">${label}</span>${val ? `<span class="val">${esc(val)}</span>` : ''}<span class="chev">${ic('right')}</span></button>`;
+
+  const acc = `<div class="card grp"><h3>Tài khoản nhận</h3>${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div>`;
+  const auto = isLd()
+    ? `<div class="card grp"><h3>Tự động</h3>${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div>`
+    : `<div class="card grp"><h3>Tự động</h3>${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div>`;
+  const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('clearData', 'Xóa dữ liệu')}</div>`;
+  const about = `<div class="card grp"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
+  return acc + auto + data + about;
+}
+
+// ---------- hộp hỏi ----------
+function sheetHtml(s: Sheet): string {
+  const kv = s.kv ? `<div class="kv">${s.kv.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>` : '';
+  const input = s.input ? `<input type="text" id="sheetIn" value="${esc(s.input.value)}" placeholder="${esc(s.input.placeholder || '')}" autocomplete="off">` : '';
+  const btns = s.btns.map((b, i) => `<button class="btn${b.pri ? ' pri' : ''}${b.bad ? ' bad' : ''}" data-a="sheet" data-i="${i}">${esc(b.label)}</button>`).join('');
+  return `<div class="sheet" role="dialog" aria-modal="true"><h2>${esc(s.title)}</h2>${s.text ? `<div class="q">${esc(s.text)}</div>` : ''}${kv}${input}<div class="${s.col ? 'col' : 'btns'}">${btns}</div></div>`;
+}
+
+// ---------- vẽ tất cả ----------
+let raf = 0;
+function render() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    pickLive();
+    if (S.pin != null && S.live && String(S.live.cur) !== String(S.pinCur)) S.pin = null; // máy điền sang TB khác → xem theo máy
+    checkAsks();
+    patch($('top'), topHtml());
+    patch($('nav'), navHtml());
+    patch($('foot'), footHtml());
+    const body = $('body');
+    if (body.dataset.view !== S.view) {
+      body.dataset.view = S.view;
+      cache.delete(body);
+      body.scrollTop = 0;
+    }
+    if (S.view === 'ds') {
+      patch(body, `<label class="search">${ic('search')}<input id="q" type="search" placeholder="Số TB, tên, tờ.thửa" autocomplete="off"></label><div class="chips" id="chips"></div><div id="list"></div>`);
+      const q = $('q') as HTMLInputElement;
+      if (q && q.value !== S.q && document.activeElement !== q) q.value = S.q;
+      patch($('chips'), chipsHtml());
+      patch($('list'), listHtml());
+    } else patch(body, S.view === 'hoso' ? hosoHtml() : S.view === 'tep' ? tepHtml() : caidatHtml());
+    const scrim = $('scrim');
+    scrim.hidden = !S.sheet;
+    patch(scrim, S.sheet ? sheetHtml(S.sheet) : '');
+    if (S.sheet && S.sheet.input && document.activeElement !== $('sheetIn')) ($('sheetIn') as HTMLInputElement | null)?.focus();
+  });
+}
+
+// ---------- việc ----------
+function download(name: string, data: string | Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+async function doImport(files: File[]) {
+  if (!files.length) return;
+  const st = await chrome.storage.local.get(['tbData', 'tbDeleted', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbStage']);
+  const r = await importFiles(files as any, st as any);
+  if (r.write) {
+    const { summary, ...write } = r.write;
+    await chrome.storage.local.set(write);
+    toast(`+${summary.added.length} TB · sửa ${summary.updated.length} · giữ ${summary.kept.length}${r.bad ? '\n' + plain(r.text) : ''}`, r.bad);
+  } else toast(plain(r.text), true);
+}
+
+async function doBackup() {
+  const st = await chrome.storage.local.get(['tbStage', 'tbTpl', 'tbData', kOpts()]);
+  const b = buildBackup({ stage: (st.tbStage as any) || {}, tpl: (st.tbTpl as any) || {}, data: (st.tbData as any) || [], opts: (st[kOpts()] as any) || {} });
+  download(b.name, b.text, 'application/json');
+  await chrome.storage.local.set({ tbBakAt: Date.now() });
+}
+
+async function doRestore(file: File | undefined) {
+  if (!file) return;
+  try {
+    const bak = parseBackup(await file.text());
+    const st = await chrome.storage.local.get(['tbStage', 'tbTpl', 'tbTplDel']);
+    const m = mergeStage(st.tbStage as any, bak.tienDo);
+    const t = mergeTplRestore(st.tbTpl as any, st.tbTplDel as any, bak.mauTruong);
+    await chrome.storage.local.set({ tbStage: m.stage, ...(t.tplAdd ? { tbTpl: t.tpl } : {}) });
+    toast(`+${m.add} TB · bổ sung ${m.upd}`);
+  } catch (e: any) {
+    toast(String((e && e.message) || e), true);
+  }
+}
+
+async function addScan(files: File[]) {
+  const pdfs = files.filter((f) => isScanFile(f));
+  if (!pdfs.length) return toast('Không có tệp PDF', true);
+  const { good, bad } = intakeScanFiles(pdfs as any[], S.data);
+  let added = 0;
+  let same = 0;
+  let i = 0;
+  try {
+    for (const g of good) {
+      S.busy = `${++i} / ${good.length}`;
+      render();
+      const f = g.f as unknown as File;
+      let q = validScanQ((await chrome.storage.local.get('scanQ')).scanQ);
+      if (isQueued(q, f.name, g.pairs, f.size)) {
+        same++;
+        continue;
+      }
+      const id = newScanId();
+      await chrome.storage.local.set({ [SCANF + id]: scanFileValue(f.type, bytesToB64(new Uint8Array(await f.arrayBuffer()))) });
+      q = validScanQ((await chrome.storage.local.get('scanQ')).scanQ); // máy điền có thể vừa lấy bớt tệp
+      const m = mergeScanQ(q, [queueEntryFor(g, f, id)]);
+      await chrome.storage.local.set({ scanQ: m.queue });
+      if (m.dropIds.length) await chrome.storage.local.remove(m.dropIds.map((x) => SCANF + x));
+      added += m.added;
+    }
+  } catch (e: any) {
+    toast(String((e && e.message) || e), true);
+  }
+  S.busy = '';
+  render();
+  const note = [`+${added} tệp`, same ? `đã có ${same}` : '', bad.length ? `bỏ ${bad.length}` : ''].filter(Boolean).join(' · ');
+  toast(bad.length ? `${note}\n${bad.slice(0, 4).join('\n')}` : note, bad.length > 0);
+}
+
+async function removeScan(ids: string[] | null) {
+  const q = validScanQ((await chrome.storage.local.get('scanQ')).scanQ);
+  const gone = ids === null ? q : q.filter((x) => ids.includes(x.id));
+  await chrome.storage.local.set({ scanQ: q.filter((x) => !gone.includes(x)) });
+  if (gone.length) await chrome.storage.local.remove(gone.map((x) => SCANF + x.id));
+}
+
+/** thư mục kéo thả → mọi tệp bên trong (kèm đường dẫn để nhận thư mục “TB <số>”) */
+async function filesFromDrop(dt: DataTransfer): Promise<File[]> {
+  const out: File[] = [];
+  const walk = async (entry: any, path: string): Promise<void> => {
+    if (!entry) return;
+    if (entry.isFile) {
+      const f: File = await new Promise((res, rej) => entry.file(res, rej));
+      (f as any).__path = path + f.name;
+      out.push(f);
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch: any[] = await new Promise((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e, path + entry.name + '/');
+      }
+    }
+  };
+  const entries = [...dt.items].map((it) => (it.webkitGetAsEntry ? it.webkitGetAsEntry() : null));
+  if (entries.some(Boolean)) for (const e of entries) await walk(e, '');
+  else out.push(...dt.files);
+  return out;
+}
+
+function stageSheet(id: string) {
+  const r = recOf(id);
+  const go = (v: 'chua' | 'tn' | 'xong' | 'hoan', extra: Partial<{ confirm: boolean[]; reason: string }> = {}) => void send({ cmd: 'stage', tb: id, v, ...extra }, true);
+  const btns: Sheet['btns'] = [];
+  if (r.tn || r.don || r.tnClick) {
+    btns.push({ label: 'Chưa xong · giữ dấu tiếp nhận', run: () => go('chua', { confirm: [true] }) });
+    btns.push({ label: 'Chưa xong · xóa hết dấu', bad: true, run: () => go('chua', { confirm: [false, true] }) });
+  } else btns.push({ label: 'Chưa xong', run: () => go('chua') });
+  btns.push(
+    { label: 'Đã chuyển lãnh đạo', run: () => go('tn') },
+    { label: 'Xong', run: () => go('xong') },
+    {
+      label: 'Tạm hoãn',
+      run: () => {
+        S.sheet = { title: `Tạm hoãn TB ${id}`, input: { value: '', placeholder: 'Lý do' }, btns: [{ label: 'Hủy' }, { label: 'Tạm hoãn', pri: true, run: (input) => go('hoan', { reason: input.trim() }) }] };
+      },
+    },
+    { label: 'Hủy' }
+  );
+  S.sheet = { title: `TB ${id}`, col: true, btns };
+}
+
+function autoSheet() {
+  const o = opts();
+  const kv: [string, string][] = isLd() ? [['Vai trò', 'Lãnh đạo'], ['Bước 4', String(o.ctB4 || o.ctCV || 'chưa đặt')]] : [['Vai trò', 'Chuyên viên'], ['Chuyên viên', String(o.ctCV || 'chưa đặt')], ['Lãnh đạo', String(o.ctLD || 'chưa đặt')]];
+  S.sheet = { title: 'Bật Tự động', kv, btns: [{ label: 'Hủy' }, { label: 'Bật', pri: true, run: () => void send({ cmd: 'auto', on: true }) }] };
+}
+
+function selectTb(id: string) {
+  const l = S.live;
+  if (l && !l.running && !isLd()) void send({ cmd: 'tb', tb: id });
+  else {
+    S.pin = id;
+    S.pinCur = l ? l.cur : null;
+  }
+}
+
+async function onAct(a: string, el: HTMLElement) {
+  const l = S.live;
+  switch (a) {
+    case 'nav':
+      S.view = el.dataset.v as View;
+      break;
+    case 'auto':
+      if (!l) break;
+      if (l.autoOn) await send({ cmd: 'auto', on: false });
+      else if (isLd() ? opts().autoAckLd : opts().autoAck) await send({ cmd: 'auto', on: true });
+      else autoSheet();
+      break;
+    case 'run':
+      await send({ cmd: 'run' }, true);
+      break;
+    case 'stop':
+      await send({ cmd: 'stop' });
+      break;
+    case 'ldScan':
+      await send({ cmd: 'nav', id: 'ldScanBtn' }, true);
+      break;
+    case 'prev':
+    case 'next': {
+      const i = S.data.findIndex((x) => String(x.tb) === curId());
+      const t = S.data[i + (a === 'next' ? 1 : -1)];
+      if (t) selectTb(String(t.tb));
+      break;
+    }
+    case 'tb':
+      selectTb(String(el.dataset.tb));
+      S.view = 'hoso';
+      break;
+    case 'more': {
+      const id = curId();
+      if (!id) break;
+      if (!l) toast('Chưa mở VBDLIS', true);
+      else if (l.running) toast('Đang chạy', true);
+      else stageSheet(id);
+      break;
+    }
+    case 'open': {
+      const k = String(el.dataset.k);
+      if (S.open.has(k)) S.open.delete(k);
+      else S.open.add(k);
+      break;
+    }
+    case 'fill':
+      await send({ cmd: 'fill', kind: el.dataset.kind as 'chu' | 'thua', i: Number(el.dataset.i) }, true);
+      break;
+    case 'bid':
+      await send({ cmd: 'click', bid: String(el.dataset.bid) }, true);
+      break;
+    case 'log':
+      S.logOpen = !S.logOpen;
+      break;
+    case 'chip':
+      S.filter = el.dataset.f as Filter;
+      break;
+    case 'import':
+      ($('pickData') as HTMLInputElement).click();
+      break;
+    case 'exportP': {
+      const f = progressCsvFile(S.data, S.stage);
+      download(f.name, f.bytes, 'text/csv');
+      break;
+    }
+    case 'exportD': {
+      const f = exportDataCsv(S.data);
+      download(f.name, f.bytes, 'text/csv');
+      break;
+    }
+    case 'backup':
+      await doBackup();
+      break;
+    case 'restore':
+      ($('pickBackup') as HTMLInputElement).click();
+      break;
+    case 'clearData':
+      if (!S.data.length) break;
+      S.sheet = {
+        title: `Xóa ${S.data.length} TB`,
+        btns: [
+          { label: 'Hủy' },
+          {
+            label: 'Xóa',
+            bad: true,
+            run: async () => {
+              const st = await chrome.storage.local.get(['tbData', 'tbDeleted', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy']);
+              const { summary, ...write } = removeTbs(st as any, null);
+              await chrome.storage.local.set(write);
+              toast(`Đã xóa ${summary.removed.length} TB`);
+            },
+          },
+        ],
+      };
+      break;
+    case 'pickDir':
+      ($('pickDir') as HTMLInputElement).click();
+      break;
+    case 'delFile':
+      await removeScan([String(el.dataset.id)]);
+      break;
+    case 'clearFiles':
+      S.sheet = { title: `Xóa ${S.scanQ.length} tệp khỏi hàng chờ`, btns: [{ label: 'Hủy' }, { label: 'Xóa', bad: true, run: () => removeScan(null) }] };
+      break;
+    case 'role': {
+      const v = el.dataset.v === 'ld' ? 'ld' : 'cv';
+      if ((isLd() ? 'ld' : 'cv') !== v) await setOpt({ vaiTro: v, tuDong: false }); // đổi vai trò thì tắt Tự động, như bản cũ
+      break;
+    }
+    case 'seg':
+      await setOpt({ [String(el.dataset.k)]: el.dataset.v });
+      break;
+    case 'tog': {
+      const k = String(el.dataset.k) as keyof Opts;
+      await setOpt({ [k]: !on(k, el.dataset.def === '1') });
+      break;
+    }
+    case 'sheet': {
+      const s = S.sheet;
+      const b = s && s.btns[Number(el.dataset.i)];
+      const input = (($('sheetIn') as HTMLInputElement | null)?.value || '').trim();
+      S.sheet = null;
+      if (b && b.run) await b.run(input);
+      break;
+    }
+  }
+  render();
+}
+
+// ---------- khởi động ----------
+async function load() {
+  const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbOpts', 'tbOptsAn', 'scanQ', 'tbBakAt', 'tbCur']);
+  S.data = (st.tbData as Tb[]) || [];
+  S.stage = (st.tbStage as any) || {};
+  S.done = (st.tbDone as any) || {};
+  S.optsN = (st.tbOpts as Opts) || {};
+  S.optsAn = (st.tbOptsAn as Opts) || {};
+  S.scanQ = validScanQ(st.scanQ);
+  S.bakAt = Number(st.tbBakAt) || 0;
+  S.tbCur = st.tbCur == null ? null : String(st.tbCur);
+  const ses: Record<string, unknown> = (await (chrome.storage.session.get as any)(null)) || {};
+  for (const [k, v] of Object.entries(ses)) if (k.startsWith('live:') && v) S.lives[k] = v as Live;
+  try {
+    const w = await chrome.windows.getCurrent();
+    S.winId = w.id ?? -1;
+    const [t] = await chrome.tabs.query({ active: true, windowId: S.winId });
+    S.activeTab = t && t.id != null ? t.id : -1;
+  } catch (e) {}
+  // trạng thái còn sót của trang đã tải lại / đóng → hỏi lại từng tab
+  for (const l of Object.values(S.lives)) {
+    if (l.tabId == null) continue;
+    chrome.tabs.sendMessage(l.tabId, { type: 'vdn-cmd', cmd: 'ping' }).catch(() => chrome.storage.session.remove(liveKey(l.tabId!)));
+  }
+  render();
+}
+
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === 'session') {
+    for (const [k, c] of Object.entries(ch)) {
+      if (!k.startsWith('live:')) continue;
+      if (c.newValue) S.lives[k] = c.newValue as Live;
+      else delete S.lives[k];
+    }
+  } else if (area === 'local') {
+    if (ch.tbData) S.data = (ch.tbData.newValue as Tb[]) || [];
+    if (ch.tbStage) S.stage = (ch.tbStage.newValue as any) || {};
+    if (ch.tbDone) S.done = (ch.tbDone.newValue as any) || {};
+    if (ch.tbOpts) S.optsN = (ch.tbOpts.newValue as Opts) || {};
+    if (ch.tbOptsAn) S.optsAn = (ch.tbOptsAn.newValue as Opts) || {};
+    if (ch.scanQ) S.scanQ = validScanQ(ch.scanQ.newValue);
+    if (ch.tbBakAt) S.bakAt = Number(ch.tbBakAt.newValue) || 0;
+    if (ch.tbCur) S.tbCur = ch.tbCur.newValue == null ? null : String(ch.tbCur.newValue);
+  } else return;
+  render();
+});
+chrome.tabs.onActivated.addListener((info) => {
+  if (S.winId >= 0 && info.windowId !== S.winId) return;
+  S.activeTab = info.tabId;
+  render();
+});
+
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.id === 'scrim') {
+    S.sheet = null;
+    return render();
+  }
+  const el = t.closest<HTMLElement>('[data-a]');
+  if (!el || (el as HTMLButtonElement).disabled) return;
+  void onAct(String(el.dataset.a), el);
+});
+document.addEventListener('keydown', (e) => {
+  if (!S.sheet) return;
+  if (e.key === 'Escape') {
+    S.sheet = null;
+    render();
+  } else if (e.key === 'Enter' && (e.target as HTMLElement).id === 'sheetIn') {
+    const i = S.sheet.btns.findIndex((b) => b.pri);
+    const b = document.querySelector<HTMLElement>(`[data-a="sheet"][data-i="${i}"]`);
+    if (b) b.click();
+  }
+});
+document.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id !== 'q') return;
+  S.q = t.value;
+  render();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id === 'pickData') {
+    const files = [...(t.files || [])];
+    t.value = '';
+    void doImport(files);
+  } else if (t.id === 'pickBackup') {
+    const f = (t.files || [])[0];
+    t.value = '';
+    void doRestore(f);
+  } else if (t.id === 'pickDir' || t.id === 'pickFiles') {
+    const files = [...(t.files || [])];
+    t.value = '';
+    void addScan(files);
+  } else if (t.dataset && t.dataset.k) {
+    const k = t.dataset.k as keyof Opts;
+    let v: unknown = t.value;
+    if (k === 'ldWait') v = Math.max(15, parseInt(t.value, 10) || 60);
+    else if (k === 'ldBuoc') v = t.value.replace(/\s+/g, ' ').trim();
+    else v = t.value.replace(/\s+/g, ''); // tài khoản: không có khoảng trắng
+    void setOpt({ [k]: v });
+  }
+});
+// kéo thả: PDF → hàng chờ tệp quét; Excel / CSV / JSON → dữ liệu
+document.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  const d = document.getElementById('drop');
+  if (d) d.classList.add('over');
+});
+document.addEventListener('dragleave', () => document.getElementById('drop')?.classList.remove('over'));
+document.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  document.getElementById('drop')?.classList.remove('over');
+  if (!e.dataTransfer) return;
+  const files = await filesFromDrop(e.dataTransfer);
+  const pdfs = files.filter((f) => isScanFile(f));
+  if (pdfs.length) void addScan(pdfs);
+  else void doImport(files);
+});
+
+void load();
