@@ -33,6 +33,7 @@ function make() {
     getComputedStyle: () => ({ visibility: 'visible', opacity: '1' }),
     brEl: () => runAll,
     brSoon: () => W.soon++,
+    brTimeTick: () => {},
     needYou: () => W.beeps++,
     stopNeed: () => W.stopNeed++,
     setInterval: (f: () => void) => ((W.tick = f), 1),
@@ -125,5 +126,49 @@ describe('hộp xác thực', () => {
     }
     expect(t.W.clicks.filter((x) => x === 'run').length).toBe(3);
     expect(t.CAP.loops).toBe(3);
+  });
+});
+
+describe('đo thời gian và hộp tiến trình', () => {
+  const norm = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+  const cut = (from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to));
+
+  it('hộp “Đang xử lý … N%” là hộp tiến trình, hộp hỏi thì không', () => {
+    const f = new Function('norm', cut('  function brProgressDlg', '  // --- câu lỗi cuối') + '\n return brProgressDlg;')(norm) as (d: unknown) => boolean;
+    expect(f({ title: 'Kiểm tra ngăn chặn trả hồ sơ', text: 'Đang xử lý kiểm tra ngăn chặn...0%' })).toBe(true);
+    expect(f({ text: 'Đang xử lý… 35 %' })).toBe(true);
+    expect(f({ title: 'Xác nhận', text: 'Bạn có chắc chắn muốn trả hồ sơ này?' })).toBe(false);
+    expect(f({ text: 'Đang xử lý' })).toBe(false);
+    expect(f({ text: 'Lỗi: 50% dữ liệu chưa hợp lệ' })).toBe(false);
+    expect(f(null)).toBe(false);
+  });
+
+  it('chỉ cộng thời gian lúc đang chạy đúng TB, bỏ lúc chờ hộp xác thực, nhịp dài chỉ tính 5 giây', () => {
+    const store: Record<string, any> = {};
+    const S: any = { running: false, stage: { 948: { tn: 1, cv: 1 } } };
+    const CAP = { at: 0 };
+    const chrome = {
+      runtime: { lastError: null },
+      storage: { local: { get: (_k: string, cb: (r: any) => void) => cb({ vdnTime: store.vdnTime }), set: (o: any) => Object.assign(store, o) } },
+    };
+    const { brRunTb, brTimeTick } = new Function('S', 'CAP', 'chrome', cut('  const TM = {', '  // --- hộp “Xác thực người dùng”') + '\n return { brRunTb, brTimeTick };')(S, CAP, chrome);
+    let now = 1_000_000;
+    const tick = (ms = 1000) => brTimeTick((now += ms));
+    tick(); // nhịp đầu chưa có mốc
+    tick(); // chưa chạy
+    S.running = true;
+    brRunTb({ tb: 948 });
+    for (let i = 0; i < 12; i++) tick();
+    expect(store.vdnTime).toEqual({ 948: [0, 11000, 0, 0, 0] }); // đang ở bước Nhập đơn; ghi ngay nhịp đầu, rồi mỗi 10 giây
+    S.stage[948] = { tn: 1, cv: 1, ld: 1, kq: 1 }; // sang bước Lưu kho
+    CAP.at = 1;
+    for (let i = 0; i < 30; i++) tick(); // chờ hộp xác thực: không tính
+    CAP.at = 0;
+    tick(60000); // máy ngủ 1 phút → tính 5 giây
+    brRunTb({ tb: '949' });
+    tick();
+    S.running = false;
+    tick(3000);
+    expect(store.vdnTime).toEqual({ 948: [0, 12000, 0, 5000, 0], 949: [1000, 0, 0, 0, 0] });
   });
 });

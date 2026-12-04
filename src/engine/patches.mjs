@@ -52,6 +52,45 @@ export const patches = [
       return replaceRegex(src, /(?<![\w.$])prompt\(/g, 'uiPrompt(', 2, 'hop-hoi/prompt');
     },
   },
+  {
+    name: 'tra-hop-tien-trinh',
+    // Rà phiên nhập 04–05/12: sau “Thực hiện” Trả hồ sơ, VBDLIS hiện hộp tiến trình “Kiểm tra ngăn chặn trả hồ sơ … Đang xử lý … 0%”.
+    // Bản cũ coi là hộp hỏi lạ → dừng, người dùng phải bấm ▶ cho từng TB. Nay coi như trang đang xử lý: chờ tiếp, quá 5 phút mới dừng như cũ.
+    apply: (src) =>
+      replaceExact(
+        src,
+        '          const d = await dlgNow(canAsk ? TRA_DIALOGS : [], !canAsk);\n          if (d && d.answered) confirmed++;\n          else if (d) {\n',
+        '          const d = await dlgNow(canAsk ? TRA_DIALOGS : [], !canAsk);\n          if (d && d.answered) confirmed++;\n          else if (d) {\n' +
+          '            if (brProgressDlg(d) && Date.now() - t0 <= 5 * 60000 * slowK()) {\n              lastBusy = Date.now();\n              await sleep(300);\n              continue;\n            }\n',
+        1,
+        'tra-hop-tien-trinh'
+      ),
+  },
+  {
+    name: 'giu-ly-do-vuong',
+    // Lý do tạm hoãn của bản cũ chỉ ghi tên bước (để file sao lưu không chứa chữ lỗi); câu lỗi thật mất khi lần chạy sau xóa dòng báo.
+    // Nay giữ câu lỗi cuối của từng TB ở khóa riêng `vdnErr` (không vào file sao lưu) cho bảng bên hiện.
+    apply: (src) => replaceExact(src, '\n        if (ns) {\n', '\n        brErr(tb && tbKnown ? tb.tb : null, m);\n        if (ns) {\n', 1, 'giu-ly-do-vuong'),
+  },
+  {
+    name: 'do-thoi-gian',
+    // Đo thời gian máy điền thật sự chạy cho từng TB: báo cho lớp nối biết lần chạy đang làm TB nào (lúc bắt đầu và khi đổi TB giữa chừng).
+    apply(src) {
+      src = replaceExact(src, '    S.running = true;\n    S.stopReq = false;\n', '    S.running = true;\n    S.stopReq = false;\n    brRunTb(tb);\n', 1, 'do-thoi-gian/chay');
+      return replaceExact(src, '    const setTb = (x) => {\n      tb = x;\n', '    const setTb = (x) => {\n      tb = x;\n      brRunTb(x);\n', 1, 'do-thoi-gian/doi-tb');
+    },
+  },
+  {
+    name: 'rat-nhanh',
+    // Thêm mức tốc độ “Rất nhanh”: các khoảng nghỉ giữa bước còn 0,35 lần (mức Nhanh là 0,6). Thời hạn chờ trang không ngắn đi (slowK ≥ 1).
+    apply: (src) => replaceExact(src, 'const SPEEDS = { nhanh: 0.6, vua: 1, cham: 1.8, ratcham: 3 };', 'const SPEEDS = { ratnhanh: 0.35, nhanh: 0.6, vua: 1, cham: 1.8, ratcham: 3 };', 1, 'rat-nhanh'),
+  },
+  {
+    name: 'soat-nhip-nhanh',
+    // waitUntil (32 chỗ chờ “tới khi trang xong”) soát lại mỗi 250 ms → 80 ms: trang xong lúc nào làm tiếp lúc đó, bớt trung bình ~85 ms mỗi chỗ chờ.
+    // Điều kiện và thời hạn giữ nguyên; lần soát đầu vẫn là ngay lập tức như cũ.
+    apply: (src) => replaceExact(src, '      await new Promise((r) => setTimeout(r, 250));\n', '      await new Promise((r) => setTimeout(r, 80));\n', 1, 'soat-nhip-nhanh'),
+  },
 ];
 
 /** Áp mọi bản vá rồi chèn lớp nối vào cuối closure. */

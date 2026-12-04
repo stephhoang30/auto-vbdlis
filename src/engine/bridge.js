@@ -99,6 +99,72 @@
     return brLines(el, [], 0).slice(-400);
   };
 
+  // --- hộp tiến trình của trang (“Đang xử lý … 35%”): không phải câu hỏi, chỉ cần chờ ---
+  function brProgressDlg(d) {
+    const t = norm(`${(d && d.title) || ''} ${(d && d.text) || ''}`);
+    return /dang xu ly/.test(t) && /\d\s*%/.test(t);
+  }
+
+  // --- câu lỗi cuối của từng TB (khóa `vdnErr`, không vào file sao lưu) ---
+  function brErr(tb, msg) {
+    const text = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (tb == null || !text) return;
+    try {
+      chrome.storage.local.get('vdnErr', (r) => {
+        if (chrome.runtime.lastError) return;
+        const all = { ...((r && r.vdnErr) || {}), [String(tb)]: { at: Date.now(), text } };
+        const keys = Object.keys(all);
+        if (keys.length > 300) keys.sort((x, y) => all[x].at - all[y].at).slice(0, keys.length - 300).forEach((k) => delete all[k]);
+        chrome.storage.local.set({ vdnErr: all });
+      });
+    } catch (e) {}
+  }
+
+  // --- đo thời gian máy điền chạy cho từng TB (khóa `vdnTime`: TB → ms; chỉ tính lúc đang chạy, không tính lúc chờ hộp xác thực) ---
+  const TM = { tb: null, last: 0, add: {}, flushAt: 0, busy: false };
+  function brRunTb(x) {
+    TM.tb = x && x.tb != null ? String(x.tb) : null;
+  }
+  // bước đang làm 0…4 (Tiếp nhận · Nhập đơn · Duyệt · Lưu kho · Trả) – cùng cách tính với src/shared/steps.ts
+  function brStepIdx(id) {
+    const r = (S.stage && S.stage[id]) || {};
+    const fwd = r.fwd && !r.fwd.bad ? r.fwd.k : '';
+    if (r.tra || r.xong || r.trk || fwd === 'trk' || fwd === 'tra') return 4;
+    if (r.kq || r.kd || r.quet) return 3;
+    if (r.ld || fwd === 'ld') return 2;
+    if (r.cv || r.don || fwd === 'cv') return 1;
+    return 0;
+  }
+  function brTimeTick(now) {
+    const dt = TM.last ? now - TM.last : 0;
+    TM.last = now;
+    // nhịp cách nhau quá 5 giây (máy ngủ, tab bị đóng băng) chỉ tính 5 giây
+    if (S.running && TM.tb != null && dt > 0 && !CAP.at) {
+      const a = TM.add[TM.tb] || (TM.add[TM.tb] = [0, 0, 0, 0, 0]);
+      a[brStepIdx(TM.tb)] += Math.min(dt, 5000);
+    }
+    if (TM.busy || !Object.keys(TM.add).length) return;
+    if (now - TM.flushAt < (S.running ? 10000 : 2000)) return;
+    const add = TM.add;
+    TM.add = {};
+    TM.flushAt = now;
+    TM.busy = true;
+    try {
+      chrome.storage.local.get('vdnTime', (r) => {
+        TM.busy = false;
+        if (chrome.runtime.lastError) return;
+        const all = { ...((r && r.vdnTime) || {}) };
+        for (const [k, v] of Object.entries(add)) {
+          const old = Array.isArray(all[k]) ? all[k] : [Number(all[k]) || 0, 0, 0, 0, 0];
+          all[k] = v.map((x, i) => x + (Number(old[i]) || 0));
+        }
+        chrome.storage.local.set({ vdnTime: all });
+      });
+    } catch (e) {
+      TM.busy = false;
+    }
+  }
+
   // --- hộp “Xác thực người dùng” của VBDLIS (xác nhận không phải người máy): chỉ NGƯỜI giải ---
   // Tiện ích không đụng vào hộp. Chỉ: thấy hộp hiện → dừng gọn lần chạy, kêu báo (nhắc lại mỗi 30 giây);
   // hộp mất (bạn đã xác thực xong) → chạy tiếp từ chỗ dở như khi bấm ▶.
@@ -123,6 +189,7 @@
   function brCapTick() {
     if (!host.isConnected) return clearInterval(brCapTimer);
     const now = Date.now();
+    brTimeTick(now);
     if (S.running) CAP.lastRun = now;
     if (brCaptchaOn()) {
       CAP.gone = 0;
