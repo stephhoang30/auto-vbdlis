@@ -57,6 +57,9 @@ button:focus-visible,input:focus-visible,.sw:focus-visible,.item:focus-visible{o
 .batch .row{display:flex;align-items:baseline;gap:8px}
 .batch .t{flex:1;color:var(--muted)}
 .batch b{font-size:14px}
+.batch .spd{margin-top:8px;font-size:12px}
+.batch .spd .r{flex:none}
+.steps .tm{font-size:10.5px;font-weight:500;color:var(--faint);margin-top:-4px;font-variant-numeric:tabular-nums}
 .bar{height:5px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
 
@@ -233,3 +236,6 @@ button:focus-visible,input:focus-visible,.sw:focus-visible,.item:focus-visible{o
 
 .toast{position:absolute;left:14px;right:14px;bottom:64px;z-index:11;padding:10px 12px;border-radius:10px;background:var(--text);color:var(--card);font-size:12.5px;white-space:pre-line;overflow-wrap:anywhere;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .toast.bad{background:var(--bad);color:#fff}
+.set.wide{flex-direction:column;align-items:stretch;gap:6px}
+.set.wide .seg{display:flex}
+.set.wide .seg button{flex:1;white-space:nowrap;padding-inline:4px}

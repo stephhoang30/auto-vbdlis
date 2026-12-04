@@ -64,7 +64,9 @@
     live.running = true;
   }
   const opts = { vaiTro: sc === 'ld' ? 'ld' : 'cv', ctCV: 'bgi.cv_demo', ctLD: 'bgi.ld_demo', autoAck: sc === 'ask', tuDong: sc !== 'off' };
-  const local = sc === 'empty' ? {} : { tbData: data, tbStage: stage, tbDone: done, tbOpts: opts, scanQ: q, tbBakAt: t(53), tbCur: '948' };
+  const vdnTime = { 944: [52000, 118000, 0, 31000, 24000], 946: [61000, 171000, 0, 36000, 29000], 947: [48000, 96000, 0, 28000, 22000], 948: [57000, 83000, 0, 0, 0], 949: [50000, 74000, 0, 0, 0], 950: [55000, 131000, 0, 9000, 0] };
+  const vdnErr = { 945: { at: t(80), text: 'trang đang hiện hộp “Chọn giấy chứng nhận thực hiện biến động” – trả lời hộp đó trước' } };
+  const local = sc === 'empty' ? {} : { tbData: data, tbStage: stage, tbDone: done, tbOpts: opts, scanQ: q, tbBakAt: t(53), tbCur: '948', vdnTime, vdnErr };
   const session = sc === 'empty' ? {} : { 'live:7': live };
 
   const subs = [];

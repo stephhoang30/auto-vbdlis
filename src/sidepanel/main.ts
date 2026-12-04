@@ -28,6 +28,8 @@ import {
 import type { Cmd, CmdReply, Live, LiveAsk, LiveLine } from '../shared/protocol';
 import { liveKey } from '../shared/protocol';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
+import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
+import type { TimeMap } from '../shared/timing';
 import type { Opts, ScanQEntry, StageRec, Tb } from '../shared/types';
 
 type View = 'hoso' | 'ds' | 'tep' | 'caidat';
@@ -52,6 +54,8 @@ const S = {
   optsAn: {} as Opts,
   scanQ: [] as ScanQEntry[],
   bakAt: 0,
+  time: {} as TimeMap,
+  err: {} as Record<string, { at: number; text: string }>,
   tbCur: null as string | null,
   lives: {} as Record<string, Live>,
   live: null as Live | null,
@@ -298,16 +302,19 @@ function hosoHtml(): string {
   const nDone = S.data.filter((x) => (S.stage[String(x.tb)] || {}).xong).length;
   const busy = !!l && l.running && followsEngine(id);
 
-  const batch = `<div class="card batch"><div class="row"><span class="t">Xong</span><b>${nDone}</b><span class="t" style="flex:none">/ ${total}</span></div><div class="bar"><i style="width:${total ? (nDone / total) * 100 : 0}%"></i></div></div>`;
+  const sp = speedOf(S.data, S.stage, S.time);
+  const batch = `<div class="card batch"><div class="row"><span class="t">Xong</span><b>${nDone}</b><span class="t" style="flex:none">/ ${total}</span></div><div class="bar"><i style="width:${total ? (nDone / total) * 100 : 0}%"></i></div>${sp.avg != null ? `<div class="row spd"><span class="t">${fmtDur(sp.avg)} / hồ sơ</span>${sp.left ? `<span class="t r">còn ${fmtDur(sp.left)}</span>` : ''}</div>` : ''}</div>`;
 
+  const tms = stepMs(S.time[id!]);
   const steps = `<ol class="steps">${vm.steps
-    .map((s, i) => `<li class="${s.state === 'todo' ? '' : s.state}"><span class="n">${s.state === 'done' ? ic('check') : i + 1}</span>${s.label}</li>`)
+    .map((s, i) => `<li class="${s.state === 'todo' ? '' : s.state}"><span class="n">${s.state === 'done' ? ic('check') : i + 1}</span>${s.label}${tms[i] >= 1000 ? `<span class="tm">${fmtClock(tms[i])}</span>` : ''}</li>`)
     .join('')}</ol>`;
 
   let askCard = '';
   const lines = followsEngine(id) ? askLines(l) : [];
   if (vm.hoan || ask || lines.some((x) => x.acts && x.acts.length)) {
-    const lyDo = vm.hoan && r.hoan && r.hoan.lyDo ? `<div class="ln">${esc(r.hoan.lyDo)}</div>` : '';
+    const why = vm.hoan && id != null && S.err[id] && r.hoan && S.err[id].at >= r.hoan.at - 120000 ? `<div class="ln bad">${esc(S.err[id].text)}</div>` : '';
+    const lyDo = (vm.hoan && r.hoan && r.hoan.lyDo ? `<div class="ln">${esc(r.hoan.lyDo)}</div>` : '') + why;
     const body = lyDo + linesHtml(lines);
     askCard = `<div class="ask-card in"><div class="h">${ic(vm.hoan ? 'pause' : 'alert')}${vm.hoan ? 'Tạm hoãn' : 'Cần bạn'}</div>${body ? `<div class="lines">${body}</div>` : ''}</div>`;
   }
@@ -412,13 +419,13 @@ function caidatHtml(): string {
   const text = (k: keyof Opts, label: string, ph = '') => `<label class="set"><span class="lb">${label}</span><input type="text" data-k="${k}" value="${esc(o[k] || '')}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off"></label>`;
   const tog = (k: keyof Opts, label: string, def: boolean) => `<button class="set" data-a="tog" data-k="${k}" data-def="${def ? 1 : 0}" role="switch" aria-checked="${on(k, def)}"><span class="lb">${label}</span><span class="sw${on(k, def) ? ' on' : ''}"><i></i></span></button>`;
   const seg = (k: keyof Opts, label: string, cur: string, items: [string, string][]) =>
-    `<div class="set"><span class="lb">${label}</span><span class="seg">${items.map(([v, t]) => `<button data-a="seg" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
+    `<div class="set${items.length > 3 ? ' wide' : ''}"><span class="lb">${label}</span><span class="seg">${items.map(([v, t]) => `<button data-a="seg" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
   const row = (a: string, label: string, val = '') => `<button class="set" data-a="${a}"><span class="lb">${label}</span>${val ? `<span class="val">${esc(val)}</span>` : ''}<span class="chev">${ic('right')}</span></button>`;
 
   const acc = `<div class="card grp"><h3>Tài khoản nhận</h3>${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div>`;
   const auto = isLd()
     ? `<div class="card grp"><h3>Tự động</h3>${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div>`
-    : `<div class="card grp"><h3>Tự động</h3>${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div>`;
+    : `<div class="card grp"><h3>Tự động</h3>${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div>`;
   const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('clearData', 'Xóa dữ liệu')}</div>`;
   const about = `<div class="card grp"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
   return acc + auto + data + about;
@@ -726,6 +733,7 @@ async function onAct(a: string, el: HTMLElement) {
               const st = await chrome.storage.local.get(['tbData', 'tbDeleted', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy']);
               const { summary, ...write } = removeTbs(st as any, null);
               await chrome.storage.local.set(write);
+              await chrome.storage.local.remove(['vdnTime', 'vdnErr']);
               toast(`Đã xóa ${summary.removed.length} TB`);
             },
           },
@@ -768,7 +776,9 @@ async function onAct(a: string, el: HTMLElement) {
 
 // ---------- khởi động ----------
 async function load() {
-  const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbOpts', 'tbOptsAn', 'scanQ', 'tbBakAt', 'tbCur']);
+  const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbOpts', 'tbOptsAn', 'scanQ', 'tbBakAt', 'tbCur', 'vdnTime', 'vdnErr']);
+  S.time = (st.vdnTime as TimeMap) || {};
+  S.err = (st.vdnErr as any) || {};
   S.data = (st.tbData as Tb[]) || [];
   S.stage = (st.tbStage as any) || {};
   S.done = (st.tbDone as any) || {};
@@ -808,6 +818,8 @@ chrome.storage.onChanged.addListener((ch, area) => {
     if (ch.tbOptsAn) S.optsAn = (ch.tbOptsAn.newValue as Opts) || {};
     if (ch.scanQ) S.scanQ = validScanQ(ch.scanQ.newValue);
     if (ch.tbBakAt) S.bakAt = Number(ch.tbBakAt.newValue) || 0;
+    if (ch.vdnTime) S.time = (ch.vdnTime.newValue as TimeMap) || {};
+    if (ch.vdnErr) S.err = (ch.vdnErr.newValue as any) || {};
     if (ch.tbCur) S.tbCur = ch.tbCur.newValue == null ? null : String(ch.tbCur.newValue);
   } else return;
   render();

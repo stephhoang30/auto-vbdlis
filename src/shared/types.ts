@@ -129,7 +129,7 @@ export interface Opts {
   vaiTro?: 'cv' | 'ld' | string;
   ldBuoc?: string;
   ldWait?: number; // giây, ≥ 15, mặc định 60
-  tocDo?: 'nhanh' | 'vua' | 'cham' | 'ratcham' | string;
+  tocDo?: 'ratnhanh' | 'nhanh' | 'vua' | 'cham' | 'ratcham' | string;
   lienMach?: boolean;
   thuThucThi?: boolean;
   tuSangTB?: boolean;
@@ -181,6 +181,10 @@ export interface StorageShape {
   tbListUrl?: string;
   tbRecvUrl?: string;
   scanQ?: ScanQEntry[];
+  /** (1.0.0) thời gian máy điền đã chạy cho từng TB, ms */
+  vdnTime?: Record<string, number[] | number>;
+  /** (1.0.0) câu lỗi cuối của từng TB – không vào file sao lưu */
+  vdnErr?: Record<string, { at: number; text: string }>;
   recState?: { on?: boolean; id?: string; start?: number; ver?: string; ua?: string; stopped?: unknown; exported?: unknown };
   [k: `scanF:${string}`]: ScanFileBlob;
   [k: `recEv:${string}`]: { ev: unknown[]; sn: unknown[] };
