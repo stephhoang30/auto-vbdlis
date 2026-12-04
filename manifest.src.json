@@ -5,7 +5,7 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqs4iYetltgjRK0rwS52LTV5ZYUYpzcUr880fDIahwFx+OVWtJn7dGMo57rto4kNuqjdBWcspAwrF+nF5bPz9BRRbol/biLq3B+mZObcC7ZyN31/y4gpDOqZaI1Hkm8q/xEcmdXjG9iRD62pHY7cm7aVl3WU7reR7yh3byXCW26RDv+EAmjCYURkxO0ywKVWolk269DADgRHDm7IbJ5tqE9GansD6skFwnM1j/j4KsMDPGWm4pK0FPQ+AxKllL3Pce4j+pr1FDcGxUobUvICkYS2V1xlkgA75/USSkfYCwZ5FLAXpG+4LC05V7qjbRMQxvRvuskQz8fDzluplkoMcAQIDAQAB",
   "description": "Điền nhanh hồ sơ trên VBDLIS từ dữ liệu Excel và theo dõi từng bước. Công cụ độc lập, không thuộc VBDLIS.",
   "minimum_chrome_version": "116",
-  "permissions": ["scripting", "storage", "unlimitedStorage", "offscreen", "sidePanel"],
+  "permissions": ["scripting", "storage", "unlimitedStorage", "offscreen", "sidePanel", "notifications"],
   "host_permissions": ["https://bgi.mplis.gov.vn/*"],
   "background": { "service_worker": "background.js" },
   "action": {

@@ -21,10 +21,39 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => 
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
+  capNotify(tabId, false);
+});
+
+// ----- VBDLIS hiện hộp “Xác thực người dùng”: báo ra ngoài Chrome để người dùng quay lại tự giải -----
+const CAP_ID = 'cap:';
+function capNotify(tabId: number, on: boolean) {
+  try {
+    if (!on) chrome.notifications.clear(CAP_ID + tabId);
+    else
+      chrome.notifications.create(CAP_ID + tabId, {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+        title: 'VBDLIS Điền Nhanh',
+        message: 'Chờ xác thực',
+        requireInteraction: true,
+        priority: 2,
+      });
+  } catch (e) {}
+}
+chrome.notifications.onClicked.addListener((id) => {
+  if (!id.startsWith(CAP_ID)) return;
+  const tabId = Number(id.slice(CAP_ID.length));
+  chrome.tabs
+    .update(tabId, { active: true })
+    .then((t) => t && chrome.windows.update(t.windowId, { focused: true }))
+    .catch(() => {});
 });
 // trang rời VBDLIS → trạng thái của tab đó không còn đúng
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
-  if (info.status === 'loading' && tab && !VBDLIS.test(tab.url || '')) chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
+  if (info.status === 'loading' && tab && !VBDLIS.test(tab.url || '')) {
+    chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
+    capNotify(tabId, false);
+  }
 });
 
 // Lỗi của Chrome → câu tiếng Việt dễ hiểu
@@ -138,7 +167,12 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
     // ----- trạng thái đang chạy của máy điền (lớp nối) -----
     case 'vdn-live': {
       if (tabId == null) return { ok: false };
-      await chrome.storage.session.set({ [liveKey(tabId)]: { ...msg.live, tabId, windowId: tab.windowId, incog: !!tab.incognito } });
+      const key = liveKey(tabId);
+      const prev = (await chrome.storage.session.get(key))[key] as { captcha?: unknown } | undefined;
+      await chrome.storage.session.set({ [key]: { ...msg.live, tabId, windowId: tab.windowId, incog: !!tab.incognito } });
+      const cap = msg.live && msg.live.captcha;
+      if (cap && cap.resume && !(prev && prev.captcha)) capNotify(tabId, true);
+      else if (!cap && prev && prev.captcha) capNotify(tabId, false);
       return { ok: true };
     }
     // ----- máy điền hỏi -----

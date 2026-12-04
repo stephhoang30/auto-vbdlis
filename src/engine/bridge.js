@@ -99,6 +99,69 @@
     return brLines(el, [], 0).slice(-400);
   };
 
+  // --- hộp “Xác thực người dùng” của VBDLIS (xác nhận không phải người máy): chỉ NGƯỜI giải ---
+  // Tiện ích không đụng vào hộp. Chỉ: thấy hộp hiện → dừng gọn lần chạy, kêu báo (nhắc lại mỗi 30 giây);
+  // hộp mất (bạn đã xác thực xong) → chạy tiếp từ chỗ dở như khi bấm ▶.
+  const CAP = { at: 0, resume: false, beepAt: 0, lastRun: 0, gone: 0, back: 0, loops: 0 };
+  function brCaptchaOn() {
+    let it;
+    try {
+      it = document.evaluate("//text()[contains(., 'người máy')]", document.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    } catch (e) {
+      return false;
+    }
+    for (let i = 0; i < it.snapshotLength; i++) {
+      const el = it.snapshotItem(i).parentElement;
+      if (!el || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|TEXTAREA|OPTION)$/.test(el.tagName)) continue;
+      if (!el.getClientRects().length) continue; // đang ẩn (display:none ở nó hoặc ở cha)
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+      return true;
+    }
+    return false;
+  }
+  function brCapTick() {
+    if (!host.isConnected) return clearInterval(brCapTimer);
+    const now = Date.now();
+    if (S.running) CAP.lastRun = now;
+    if (brCaptchaOn()) {
+      CAP.gone = 0;
+      if (!CAP.at) {
+        CAP.at = now;
+        // hộp hiện lại ngay sau khi vừa chạy tiếp, 3 lần liền → thôi tự chạy tiếp, để bạn xem
+        CAP.loops = CAP.back && now - CAP.back < 30000 ? CAP.loops + 1 : 0;
+        CAP.resume = (S.running || now - CAP.lastRun < 15000) && CAP.loops < 3;
+        CAP.beepAt = 0;
+        if (S.running && !S.stopReq) {
+          try {
+            brEl('#runAll').click(); // ■ Dừng: máy điền dừng ở nhịp kiểm kế tiếp
+          } catch (e) {}
+        }
+        brSoon();
+      }
+      if (CAP.resume && now - CAP.beepAt >= 30000) {
+        CAP.beepAt = now;
+        needYou('Chờ xác thực', 'bad');
+      }
+    } else if (CAP.at) {
+      if (!CAP.gone) CAP.gone = now;
+      // hộp đã mất đủ 2 giây và máy điền đã dừng hẳn
+      if (now - CAP.gone >= 2000 && !S.running && !S.busy) {
+        const resume = CAP.resume;
+        CAP.at = 0;
+        CAP.gone = 0;
+        CAP.back = now;
+        if (resume) {
+          try {
+            brEl('#runAll').click(); // ▶ làm tiếp
+          } catch (e) {}
+        } else stopNeed();
+        brSoon();
+      }
+    }
+  }
+  const brCapTimer = setInterval(brCapTick, 1000);
+
   function brSnapshot() {
     const st = root.querySelector('#status');
     const note = root.querySelector('#note');
@@ -128,6 +191,7 @@
       ld: isLd() ? brBlock('#ldBox') : [],
       holds: [...S.autoHold].map(([tb, h]) => ({ tb: String(tb), kind: (h && h.kind) || '' })),
       asks: BR.asks,
+      captcha: CAP.at ? { at: CAP.at, resume: CAP.resume } : null,
       scanN: q.length,
     };
   }

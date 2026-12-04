@@ -53,6 +53,8 @@ export interface Live {
   ld: LiveLine[];
   holds: { tb: string; kind: string }[];
   asks: LiveAsk[];
+  /** VBDLIS đang hiện hộp “Xác thực người dùng” (người tự giải); resume = xong thì máy điền tự chạy tiếp */
+  captcha?: { at: number; resume: boolean } | null;
   scanN: number;
   at: number;
 }
