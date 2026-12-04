@@ -105,6 +105,19 @@ export const patches = [
       ),
   },
   {
+    name: 'dau-chon-khong-tinh-re-chuot',
+    // Nhập Phần 2 (05/12, TB 1066): bảng “Chọn người xử lý” hiện ✓ ở cột STT cho cả dòng đang RÊ CHUỘT (CSS :hover). Cửa sổ Chrome nhỏ → hộp chọn
+    // hiện ngay dưới con trỏ → máy thấy 2 dòng “được chọn”, không dám Thực thi. Dòng đang rê chuột mà không có lớp chọn thật (selectUser…) → không tính.
+    apply: (src) =>
+      replaceExact(
+        src,
+        '  function rowMarkTier(tr) {\n',
+        "  function rowMarkTier(tr) {\n    if (tr.matches && tr.matches(':hover') && !/(^|\\s)(selected|selectuser|select-user|is-selected|selected-row|row-selected|active|chosen)(\\s|$)/i.test(tr.className || '')) return 0;\n",
+        1,
+        'dau-chon-khong-tinh-re-chuot'
+      ),
+  },
+  {
     name: 'gt-thieu-thi-hoan',
     // Tự động mà hàng chờ thiếu file DDK/TBXN của TB: bản cũ vẫn Lưu hồ sơ (hồ sơ không có file, phải gắn tay sau). Nay tạm hoãn TB đó, chưa lưu.
     apply: (src) =>
