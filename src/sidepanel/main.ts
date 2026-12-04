@@ -199,6 +199,7 @@ async function setOpt(patchOpts: Partial<Opts>) {
 function pillHtml(): string {
   const l = S.live;
   if (!l) return `<span class="pill idle">Chưa mở VBDLIS</span>`;
+  if (l.captcha) return `<span class="pill warn"><span class="dot"></span>Chờ xác thực</span>`;
   if (l.need || (l.cur != null && l.holds.some((h) => h.tb === String(l.cur)))) return `<span class="pill warn"><span class="dot"></span>Cần bạn</span>`;
   if (l.running) return `<span class="pill run"><span class="dot"></span>Đang chạy</span>`;
   if (l.auto) return `<span class="pill"><span class="dot"></span>Tự động</span>`;
@@ -217,7 +218,7 @@ function topHtml(): string {
 }
 
 function navHtml(): string {
-  const need = S.live && (S.live.need || S.live.holds.length) ? 1 : 0;
+  const need = S.live && (S.live.need || S.live.holds.length || S.live.captcha) ? 1 : 0;
   const b = (v: View, icon: string, label: string, badge = 0) =>
     `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span>${label}</button>`;
   return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + b('tep', 'clip', 'Tệp') + b('caidat', 'gear', 'Cài đặt');
@@ -274,11 +275,18 @@ function subHtml(tb: Tb, kind: 'chu' | 'thua', r: StageRec): string {
     .join('')}</table></div>`;
 }
 
+/** VBDLIS đang hiện hộp “Xác thực người dùng”: người dùng tự giải ở tab VBDLIS, xong máy điền tự chạy tiếp */
+function capHtml(): string {
+  const l = S.live;
+  if (!l || !l.captcha) return '';
+  return `<div class="ask-card cap"><div class="h">${ic('alert')}Chờ xác thực</div><button class="btn" data-a="goTab">Tới tab VBDLIS</button></div>`;
+}
+
 function hosoHtml(): string {
   const l = S.live;
   if (isLd()) {
     const lines = l ? [...l.ld, ...l.evt, ...l.result] : [];
-    return lines.length ? `<div class="card logcard"><div class="lines">${linesHtml(lines)}</div></div>` : `<div class="empty">${ic('doc')}</div>`;
+    return capHtml() + (lines.length ? `<div class="card logcard"><div class="lines">${linesHtml(lines)}</div></div>` : capHtml() ? '' : `<div class="empty">${ic('doc')}</div>`);
   }
   if (!S.data.length) return `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
   const id = curId();
@@ -325,7 +333,7 @@ function hosoHtml(): string {
   }</div><button class="icon-btn" data-a="more" aria-label="Đánh dấu">${ic('more')}</button><button class="icon-btn" data-a="prev" aria-label="TB trước">${ic('left')}</button><button class="icon-btn" data-a="next" aria-label="TB sau">${ic('right')}</button></div>${steps}${askCard}${tasks}</div>`;
 
   const log = S.logOpen && l && l.result.length ? `<div class="card logcard"><div class="lines">${linesHtml(l.result)}</div></div>` : '';
-  return batch + card + log;
+  return capHtml() + batch + card + log;
 }
 
 // ---------- vẽ: Danh sách ----------
@@ -690,6 +698,15 @@ async function onAct(a: string, el: HTMLElement) {
     case 'report':
       reportSheet();
       break;
+    case 'goTab': {
+      const l = S.live;
+      if (!l || l.tabId == null) break;
+      try {
+        const t = await chrome.tabs.update(l.tabId, { active: true });
+        if (t && t.windowId != null) await chrome.windows.update(t.windowId, { focused: true });
+      } catch (e) {}
+      break;
+    }
     case 'backup':
       await doBackup();
       break;

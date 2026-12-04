@@ -1,5 +1,5 @@
 // Giả lập chrome.* để xem bảng bên ngoài Chrome (node build.mjs --preview → dist/xem-thu/index.html#run).
-// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | empty | off
+// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | empty | off | cap
 (() => {
   const sc = (location.hash || '#run').slice(1);
   const now = Date.now();
@@ -51,6 +51,10 @@
       { cls: 'warn', text: 'Giấy tờ tùy thân đã tồn tại – 3 bản ghi trùng số CCCD', acts: [{ bid: '1', label: '⏸ Tạm hoãn', pri: false, act: 'hoan', tb: '948', off: false }, { bid: '2', label: 'Đồng ý, làm tiếp', pri: true, act: 'go', tb: '948', off: false }] },
     ];
   }
+  if (sc === 'cap') {
+    live.captcha = { at: now - 40000, resume: true };
+    live.status = { text: 'Đã dừng', bad: false };
+  }
   if (sc === 'ld') {
     live.ld = [
       { cls: 'sum', text: 'Còn 4 hồ sơ ở bước Lãnh đạo' },
@@ -95,9 +99,10 @@
     runtime: { getManifest: () => ({ version: '1.0.0' }) },
     extension: { inIncognitoContext: false },
     storage: { local: area(local, 'local'), session: area(session, 'session'), onChanged: { addListener: (f) => subs.push(f) } },
-    windows: { getCurrent: async () => ({ id: 1 }) },
+    windows: { getCurrent: async () => ({ id: 1 }), update: async () => ({ id: 1 }) },
     tabs: {
       query: async () => [{ id: 7 }],
+      update: async (id) => (setLive({ captcha: null, running: true, status: { text: 'Lưu thửa 38 / 127', bad: false } }), { id, windowId: 1 }),
       onActivated: { addListener() {} },
       async sendMessage(tabId, m) {
         if (!session['live:7']) throw new Error('Receiving end does not exist');

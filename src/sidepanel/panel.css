@@ -117,6 +117,8 @@ button:focus-visible,input:focus-visible,.sw:focus-visible,.item:focus-visible{o
 /* cần bạn */
 .ask-card{border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:var(--r);padding:12px 14px}
 .ask-card.in{margin-top:14px}
+.ask-card.cap{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ask-card.cap .btn{flex:none}
 .ask-card .h{display:flex;align-items:center;gap:8px;font-weight:650;color:var(--warn)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .btn{flex:1;min-height:36px;padding:6px 12px;border-radius:9px;border:1px solid var(--line-strong);background:var(--card);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
