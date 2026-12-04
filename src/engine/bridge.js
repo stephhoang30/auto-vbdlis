@@ -172,7 +172,8 @@
   function brCaptchaOn() {
     let it;
     try {
-      it = document.evaluate("//text()[contains(., 'người máy')]", document.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+      // hai dạng đã gặp trên VBDLIS: hộp báo “Xác thực người dùng – … không phải là người máy!” và hộp thanh trượt “Kéo sang phải”
+      it = document.evaluate("//text()[contains(., 'người máy') or contains(., 'Xác thực người dùng') or contains(., 'Kéo sang phải')]", document.body, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
     } catch (e) {
       return false;
     }
