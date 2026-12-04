@@ -6,3 +6,5 @@ export * from './tb-export';
 export * from './tb-merge';
 export * from './progress';
 export * from './scan-match';
+export * from './xlsx-write';
+export * from './bao-cao';
