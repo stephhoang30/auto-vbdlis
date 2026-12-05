@@ -32,6 +32,11 @@ function copyStatic() {
   for (const f of ['recorder.js', 'offscreen.js', 'offscreen.html']) cpSync(p('src/legacy', f), join(out, f));
   cpSync(p('src/engine/page-alert.js'), join(out, 'page-alert.js')); // chạy trong trang: hộp báo lỗi script của VBDLIS không chặn tab
 
+  // CAPTCHA thanh trượt của VBDLIS: bộ giải chạy cục bộ + bộ điều khiển theo dõi hộp
+  mkdirSync(join(out, 'solver'), { recursive: true });
+  cpSync(p('src/engine/captcha/solver.js'), join(out, 'solver', 'captcha_slider.js'));
+  cpSync(p('src/engine/captcha/controller.js'), join(out, 'captcha.js'));
+
   mkdirSync(join(out, 'sidepanel'), { recursive: true });
   for (const f of ['index.html', 'panel.css']) cpSync(p('src/sidepanel', f), join(out, 'sidepanel', f));
   cpSync(p('icons'), join(out, 'icons'), { recursive: true });

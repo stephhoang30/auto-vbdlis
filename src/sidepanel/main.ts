@@ -188,7 +188,19 @@ function ldOtherHtml(): string {
   const o = ldOther();
   if (!o) return '';
   const { l, v } = o;
-  const st = l.captcha ? 'Chờ xác thực' : v && v.ask ? (v.ask.kind === 'wait' ? 'Bấm Thực thi' : 'Dừng') : l.need ? 'Cần bạn' : !v && l.status && l.status.text ? plain(l.status.text).replace(/^Lãnh đạo:\s*/i, '') : '';
+  const st = l.captcha
+    ? l.captcha.auto && !l.captcha.help
+      ? 'Đang giải CAPTCHA'
+      : 'Chờ xác thực'
+    : v && v.ask
+      ? v.ask.kind === 'wait'
+        ? 'Bấm Thực thi'
+        : 'Dừng'
+      : l.need
+        ? 'Cần bạn'
+        : !v && l.status && l.status.text
+          ? plain(l.status.text).replace(/^Lãnh đạo:\s*/i, '')
+          : '';
   const nums = v ? `<span class="ok">${ic('check')}${v.ok}</span><span>chờ ${v.cho}</span>${v.loi ? `<span class="bad">lỗi ${v.loi}</span>` : ''}` : '';
   const cls = o.need ? 'warn' : l.running ? 'run' : l.autoOn ? 'on' : 'off';
   return `<button class="ldrow ${cls}" data-a="goLd"><span class="dot"></span><span class="lb">Lãnh đạo</span>${st ? `<span class="stt">${esc(st)}</span>` : ''}<span class="nums">${nums}</span><span class="chev">${ic('right')}</span></button>`;
@@ -361,11 +373,17 @@ function subHtml(tb: Tb, kind: 'chu' | 'thua', r: StageRec): string {
     .join('')}</table></div>`;
 }
 
-/** VBDLIS đang hiện hộp “Xác thực người dùng”: người dùng tự giải ở tab VBDLIS, xong máy điền tự chạy tiếp */
+/** VBDLIS đang hiện hộp “Xác thực người dùng”: tự giải nếu bật, không xong thì nhờ người */
 function capHtml(): string {
   const l = S.live;
-  if (!l || !l.captcha) return '';
-  return `<div class="ask-card cap"><div class="h">${ic('alert')}Chờ xác thực</div><button class="btn" data-a="goTab">Tới tab VBDLIS</button></div>`;
+  const c = l && l.captcha;
+  if (!c) return '';
+  const auto = !!c.auto && !c.help;
+  const msg = c.msg ? `<div class="lines"><div class="ln">${esc(plain(c.msg))}</div></div>` : '';
+  const btns = auto
+    ? ''
+    : `<div class="btns"><button class="btn" data-a="goTab">Tới tab VBDLIS</button><button class="btn pri" data-a="giaiCap">Giải CAPTCHA</button></div>`;
+  return `<div class="ask-card cap"><div class="cap-main"><div class="h">${ic('alert')}${auto ? 'Đang tự giải CAPTCHA' : 'Chờ xác thực'}</div>${msg}</div>${btns}</div>`;
 }
 
 // ---------- vẽ: Lãnh đạo ----------
@@ -572,8 +590,8 @@ function caidatHtml(): string {
 
   const acc = `<section class="grp"><h3>Tài khoản nhận</h3><div class="card rows">${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div></section>`;
   const auto = isLd()
-    ? `<section class="grp"><h3>Tự động</h3><div class="card rows">${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div></section>`
-    : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
+    ? `<section class="grp"><h3>Tự động</h3><div class="card rows">${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`
+    : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
   const data = `<section class="grp"><h3>Dữ liệu</h3><div class="card rows">${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div></section>`;
   const about = `<div class="card rows"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
   const g = S.ghim;
@@ -1004,6 +1022,9 @@ async function onAct(a: string, el: HTMLElement) {
       break;
     case 'goTab':
       await focusTab(S.live);
+      break;
+    case 'giaiCap':
+      await send({ cmd: 'giaiCap' });
       break;
     case 'goLd': {
       const o = ldOther();

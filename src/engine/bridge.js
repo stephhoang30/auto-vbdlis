@@ -173,10 +173,58 @@
     }
   }
 
-  // --- hộp “Xác thực người dùng” của VBDLIS (xác nhận không phải người máy): chỉ NGƯỜI giải ---
-  // Tiện ích không đụng vào hộp. Chỉ: thấy hộp hiện → dừng gọn lần chạy, kêu báo (nhắc lại mỗi 30 giây);
-  // hộp mất (bạn đã xác thực xong) → chạy tiếp từ chỗ dở như khi bấm ▶.
-  const CAP = { at: 0, resume: false, beepAt: 0, lastRun: 0, gone: 0, back: 0, loops: 0 };
+  // --- hộp “Xác thực người dùng” của VBDLIS (xác nhận không phải người máy) ---
+  // Có bộ tự giải CAPTCHA thanh trượt (captcha.js, cùng kho mã với lớp nối): thấy hộp hiện → dừng gọn
+  // lần chạy, để bộ giải kéo; tự chạy tiếp khi hộp mất. Tắt tự giải / bộ giải không xong → kêu báo
+  // (nhắc lại mỗi 30 giây) và chờ NGƯỜI giải như bản cũ.
+  const CAP = { at: 0, resume: false, beepAt: 0, lastRun: 0, gone: 0, back: 0, loops: 0, auto: false, help: false, msg: '', want: null };
+  function brCapAuto() {
+    if (S.tabId === undefined) return false; // chưa đọc xong tùy chọn của tab → chưa tự giải
+    return !S.opts || S.opts.tuCaptcha !== false; // mặc định bật
+  }
+  function brCapSync() {
+    const c = globalThis.C4CaptchaExtension;
+    if (!c || typeof c.status !== 'function' || typeof c.setEnabled !== 'function') return null;
+    const want = brCapAuto();
+    if (CAP.want !== want) {
+      CAP.want = want;
+      try {
+        c.setEnabled(want);
+      } catch (e) {}
+    }
+    try {
+      return c.status();
+    } catch (e) {
+      return null;
+    }
+  }
+  function brCapMsg(st) {
+    if (!st) return 'Chưa nạp được bộ giải CAPTCHA.';
+    const a = st.lastAttempt;
+    if (st.phase === 'analyzing') return 'Đang phân tích ảnh CAPTCHA…';
+    if (st.phase === 'dragging') return 'Đang kéo mảnh ghép…';
+    if (st.phase === 'attempted') return 'Đã kéo; đang chờ trang trả lời…';
+    if (st.phase === 'blocked' || st.phase === 'error')
+      return String((a && a.error && a.error.message) || st.message || 'Bộ giải CAPTCHA bị chặn.').slice(0, 180);
+    if (st.phase === 'waiting') {
+      if (a && a.error) return String(a.error.message || 'Lần trước chưa kéo được.').slice(0, 180);
+      if (a && a.action && a.action.siteOutcome && a.action.siteOutcome.status === 'rejected') return 'Trang báo thử lại sau khi kéo.';
+      return String(st.message || 'Đang chờ ảnh CAPTCHA ổn định…').slice(0, 180);
+    }
+    if (st.phase === 'ready') return 'Đã tìm thấy vị trí mảnh ghép.';
+    return String(st.message || 'Đang chờ CAPTCHA…').slice(0, 180);
+  }
+  function brCapFailed(st, now) {
+    if (!st) return true;
+    const a = st.lastAttempt;
+    const at = a ? Date.parse(a.at) : NaN;
+    const recent = Number.isFinite(at) && at >= CAP.at - 2000; // lượt của hộp đang mở, không phải hộp cũ
+    if (recent && a.error) return true;
+    if (recent && a.action && a.action.siteOutcome && a.action.siteOutcome.status === 'rejected') return true;
+    if (!st.widgetCount && now - CAP.at >= 12000) return true; // trang báo hộp nhưng bộ giải không thấy widget
+    if (!['analyzing', 'dragging', 'attempted'].includes(st.phase) && now - CAP.at >= 25000) return true;
+    return false;
+  }
   function brCaptchaOn() {
     let it;
     try {
@@ -200,6 +248,8 @@
     const now = Date.now();
     brTimeTick(now);
     if (S.running) CAP.lastRun = now;
+    const want = brCapAuto();
+    const st = brCapSync();
     if (brCaptchaOn()) {
       CAP.gone = 0;
       if (!CAP.at) {
@@ -208,6 +258,8 @@
         CAP.loops = CAP.back && now - CAP.back < 30000 ? CAP.loops + 1 : 0;
         CAP.resume = (S.running || now - CAP.lastRun < 15000) && CAP.loops < 3;
         CAP.beepAt = 0;
+        CAP.auto = want;
+        CAP.help = !want || !st;
         if (S.running && !S.stopReq) {
           try {
             brEl('#runAll').click(); // ■ Dừng: máy điền dừng ở nhịp kiểm kế tiếp
@@ -215,7 +267,15 @@
         }
         brSoon();
       }
-      if (CAP.resume && now - CAP.beepAt >= 30000) {
+      CAP.msg = brCapMsg(st);
+      if (!want) {
+        CAP.help = true;
+      } else {
+        if (brCapFailed(st, now)) CAP.help = true;
+        else if (st && ['analyzing', 'dragging', 'attempted'].includes(st.phase)) CAP.help = false;
+      }
+      CAP.auto = want && !CAP.help;
+      if (CAP.help && CAP.resume && now - CAP.beepAt >= 30000) {
         CAP.beepAt = now;
         needYou('Chờ xác thực', 'bad');
       }
@@ -227,6 +287,9 @@
         CAP.at = 0;
         CAP.gone = 0;
         CAP.back = now;
+        CAP.auto = false;
+        CAP.help = false;
+        CAP.msg = '';
         if (resume) {
           try {
             brEl('#runAll').click(); // ▶ làm tiếp
@@ -296,7 +359,7 @@
       ldv: isLd() ? brLd() : null,
       holds: [...S.autoHold].map(([tb, h]) => ({ tb: String(tb), kind: (h && h.kind) || '' })),
       asks: BR.asks,
-      captcha: CAP.at ? { at: CAP.at, resume: CAP.resume } : null,
+      captcha: CAP.at ? { at: CAP.at, resume: CAP.resume, auto: CAP.auto, help: CAP.help, msg: CAP.msg } : null,
       pageErr: BR.pageErr,
       scanN: q.length,
       rec: brRecOn(),
@@ -491,6 +554,13 @@
       case 'run':
         if (!S.running) brEl('#runAll').click();
         return {};
+      case 'giaiCap': {
+        const c = globalThis.C4CaptchaExtension;
+        if (!c || typeof c.handle !== 'function') throw new Error('Chưa nạp được bộ giải CAPTCHA – tải lại trang VBDLIS');
+        const r = await c.handle({ command: 'solve' });
+        if (!r || !r.ok) throw new Error((r && r.error && r.error.message) || 'Không giải được CAPTCHA này');
+        return {};
+      }
       case 'stop':
         if (S.running) brEl('#runAll').click();
         return {};

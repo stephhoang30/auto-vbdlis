@@ -172,13 +172,16 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
     case 'vdn-live': {
       if (tabId == null) return { ok: false };
       const key = liveKey(tabId);
-      const prev = (await chrome.storage.session.get(key))[key] as { captcha?: unknown } | undefined;
+      const prev = (await chrome.storage.session.get(key))[key] as { captcha?: any } | undefined;
       // tab đã ghim tài khoản: coi như cửa sổ ẩn danh (tùy chọn riêng tbOptsAn) dù nằm ở cửa sổ thường
       const g = await isGhim(tabId);
       await chrome.storage.session.set({ [key]: { ...msg.live, tabId, windowId: tab.windowId, incog: !!tab.incognito || g, ghim: g } });
+      // chỉ báo ra ngoài Chrome khi máy điền đang chờ và bộ tự giải không xong (auto = đang tự kéo)
       const cap = msg.live && msg.live.captcha;
-      if (cap && cap.resume && !(prev && prev.captcha)) capNotify(tabId, true);
-      else if (!cap && prev && prev.captcha) capNotify(tabId, false);
+      const help = !!(cap && cap.resume && !cap.auto);
+      const prevHelp = !!(prev && prev.captcha && prev.captcha.resume && !prev.captcha.auto);
+      if (help && !prevHelp) capNotify(tabId, true);
+      else if (!help && prevHelp) capNotify(tabId, false);
       return { ok: true };
     }
     // ----- máy điền hỏi -----

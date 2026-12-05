@@ -88,8 +88,9 @@ export interface Live {
   ldv?: LdLive | null;
   holds: { tb: string; kind: string }[];
   asks: LiveAsk[];
-  /** VBDLIS đang hiện hộp “Xác thực người dùng” (người tự giải); resume = xong thì máy điền tự chạy tiếp */
-  captcha?: { at: number; resume: boolean } | null;
+  /** VBDLIS đang hiện hộp “Xác thực người dùng”; resume = xong thì máy điền tự chạy tiếp.
+   *  auto = đang tự giải (không cần người), help = bộ giải không xong, cần người giải tay. */
+  captcha?: { at: number; resume: boolean; auto?: boolean; help?: boolean; msg?: string } | null;
   /** hộp báo lỗi script của VBDLIS gần nhất mà tiện ích đã không cho hiện (n = số lần từ lúc trang tải) */
   pageErr?: { at: number; text: string; n: number } | null;
   /** tab mang kho cookie riêng (đã ghim tài khoản) – nằm ở cửa sổ thường nhưng dùng tùy chọn của cửa sổ ẩn danh */
@@ -114,6 +115,7 @@ export type Cmd =
   | { cmd: 'stage'; tb?: string; v: 'chua' | 'tn' | 'xong' | 'hoan'; confirm?: boolean[]; reason?: string }
   | { cmd: 'fill'; kind: 'bienNhan' | 'chu' | 'thua' | 'gt'; i?: number }
   | { cmd: 'click'; bid: string; confirm?: boolean[]; prompt?: string }
+  | { cmd: 'giaiCap' }
   | { cmd: 'clearAsks' };
 
 export interface CmdReply {

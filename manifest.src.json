@@ -27,7 +27,7 @@
     },
     {
       "matches": ["https://bgi.mplis.gov.vn/*"],
-      "js": ["recorder.js", "engine.js"],
+      "js": ["solver/captcha_slider.js", "captcha.js", "recorder.js", "engine.js"],
       "run_at": "document_idle"
     }
   ]

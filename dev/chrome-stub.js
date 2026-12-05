@@ -1,5 +1,5 @@
 // Giả lập chrome.* để xem bảng bên ngoài Chrome (node build.mjs --preview → dist/xem-thu/index.html#run).
-// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap | cvld | cvldask (chuyên viên + máy lãnh đạo ở cửa sổ khác) | cvldghim | cvldghimhet (lãnh đạo ở tab đã ghim)
+// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap | caphelp (tự giải CAPTCHA / cần người giải) | cvld | cvldask (chuyên viên + máy lãnh đạo ở cửa sổ khác) | cvldghim | cvldghimhet (lãnh đạo ở tab đã ghim)
 (() => {
   const sc = (location.hash || '#run').slice(1);
   const now = Date.now();
@@ -54,8 +54,11 @@
       { cls: 'warn', text: 'Giấy tờ tùy thân đã tồn tại – 3 bản ghi trùng số CCCD', acts: [{ bid: '1', label: '⏸ Tạm hoãn', pri: false, act: 'hoan', tb: '948', off: false }, { bid: '2', label: 'Đồng ý, làm tiếp', pri: true, act: 'go', tb: '948', off: false }] },
     ];
   }
-  if (sc === 'cap') {
-    live.captcha = { at: now - 40000, resume: true };
+  if (sc === 'cap' || sc === 'caphelp') {
+    live.captcha =
+      sc === 'cap'
+        ? { at: now - 5000, resume: true, auto: true, help: false, msg: 'Đang kéo mảnh ghép…' }
+        : { at: now - 40000, resume: true, auto: false, help: true, msg: 'Trang báo thử lại sau khi kéo.' };
     live.status = { text: 'Đã dừng', bad: false };
   }
   // vai trò Lãnh đạo: ld = đang duyệt · ldask = chờ bạn bấm Thực thi · ldidle = hết hồ sơ chờ · ldold = máy điền bản cũ (chỉ có dòng chữ)

@@ -8,9 +8,10 @@ const a = src.indexOf('  const CAP = {');
 const b = src.indexOf('  function brSnapshot()');
 const block = src.slice(a, b);
 
-function make() {
+function make(opt: { auto?: boolean; solver?: any } = {}) {
   const W = { now: 1_000_000, on: false, clicks: [] as string[], beeps: 0, stopNeed: 0, soon: 0, tick: () => {} };
-  const S = { running: false, busy: false, stopReq: false };
+  const S: any = { running: false, busy: false, stopReq: false, tabId: 1, opts: opt.auto === false ? { tuCaptcha: false } : {} };
+  const root: any = { C4CaptchaExtension: opt.solver };
   const runAll = {
     click() {
       // như máy điền: đang chạy → xin dừng; đang nghỉ → chạy
@@ -38,7 +39,8 @@ function make() {
     stopNeed: () => W.stopNeed++,
     setInterval: (f: () => void) => ((W.tick = f), 1),
     clearInterval: () => {},
-    Date: { now: () => W.now },
+    Date: { now: () => W.now, parse: (s: string) => globalThis.Date.parse(s) },
+    globalThis: root,
   };
   const f = new Function(...Object.keys(env), block + '\n return { CAP, brCaptchaOn };');
   const out = f(...Object.values(env)) as { CAP: any; brCaptchaOn: () => boolean };
@@ -48,7 +50,7 @@ function make() {
       W.tick();
     }
   };
-  return { W, S, step, ...out };
+  return { W, S, root, step, ...out };
 }
 
 describe('hộp xác thực', () => {
@@ -126,6 +128,74 @@ describe('hộp xác thực', () => {
     }
     expect(t.W.clicks.filter((x) => x === 'run').length).toBe(3);
     expect(t.CAP.loops).toBe(3);
+  });
+});
+
+describe('tự giải CAPTCHA', () => {
+  type FakeSolver = { enabled: boolean | null; phase: string; last: any; setEnabled(v: boolean): void; status(): any; handle(): Promise<{ ok: boolean }> };
+  function fake(now: () => number): FakeSolver {
+    const solver: FakeSolver = {
+      enabled: null,
+      phase: 'analyzing',
+      last: null,
+      setEnabled(v: boolean) {
+        solver.enabled = v;
+      },
+      status: () => ({
+        phase: solver.phase,
+        widgetCount: 1,
+        message: 'thử',
+        lastAttempt: solver.last ? { at: new Date(now() - 500).toISOString(), ...solver.last } : null,
+      }),
+      handle: async () => ({ ok: true }),
+    };
+    return solver;
+  }
+
+  it('đang tự giải: không báo, không kêu; xong thì chạy tiếp', () => {
+    const t = make();
+    const solver = fake(() => t.W.now);
+    t.root.C4CaptchaExtension = solver;
+    t.S.running = true;
+    t.step();
+    t.W.on = true;
+    t.step();
+    expect(solver.enabled).toBe(true);
+    expect([t.W.beeps, t.CAP.auto, t.CAP.help]).toEqual([0, true, false]);
+    t.S.running = false;
+    solver.phase = 'attempted';
+    t.step();
+    expect(t.W.beeps).toBe(0);
+    t.W.on = false;
+    t.step(3);
+    expect(t.W.clicks).toEqual(['stop', 'run']);
+  });
+
+  it('bộ giải lỗi: báo cho người giải tay', () => {
+    const t = make();
+    const solver = fake(() => t.W.now);
+    solver.phase = 'waiting';
+    solver.last = { error: { message: 'Không đọc được ảnh' } };
+    t.root.C4CaptchaExtension = solver;
+    t.S.running = true;
+    t.step();
+    t.W.on = true;
+    t.step();
+    expect([t.W.beeps, t.CAP.auto, t.CAP.help]).toEqual([1, false, true]);
+    expect(String(t.CAP.msg)).toContain('Không đọc được ảnh');
+  });
+
+  it('tắt Tự giải CAPTCHA: tắt bộ giải và chờ người như bản cũ', () => {
+    const t = make({ auto: false });
+    const solver = fake(() => t.W.now);
+    solver.phase = 'waiting';
+    t.root.C4CaptchaExtension = solver;
+    t.S.running = true;
+    t.step();
+    t.W.on = true;
+    t.step();
+    expect(solver.enabled).toBe(false);
+    expect([t.W.beeps, t.CAP.auto, t.CAP.help]).toEqual([1, false, true]);
   });
 });
 

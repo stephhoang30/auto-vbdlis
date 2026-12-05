@@ -188,7 +188,9 @@ button.task:hover{background:var(--fill)}
 /* cần bạn */
 .ask-card{background:var(--warn-bg);border-radius:var(--r-in);padding:10px 12px}
 .ask-card.in{margin-top:12px}
-.ask-card.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:var(--r)}
+.ask-card.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:var(--r);flex-wrap:wrap}
+.ask-card.cap .cap-main{flex:1 1 100%;min-width:0}
+.ask-card.cap .btns{flex:1 1 100%;margin-top:2px}
 .ask-card.cap .btn{flex:none}
 .ask-card .h{display:flex;align-items:center;gap:8px;font-weight:650;color:var(--warn)}
 .ask-card>.btns{margin-top:10px}

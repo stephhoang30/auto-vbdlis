@@ -136,6 +136,7 @@ export interface Opts {
   tuLuuChu?: boolean;
   tuHsq?: boolean;
   tuQT?: boolean;
+  tuCaptcha?: boolean; // tự giải CAPTCHA thanh trượt của VBDLIS (mặc định bật)
   amBao?: boolean;
   enterLuu?: boolean;
   sotLoat?: boolean;
