@@ -1,5 +1,5 @@
 // Giả lập chrome.* để xem bảng bên ngoài Chrome (node build.mjs --preview → dist/xem-thu/index.html#run).
-// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap | cvld | cvldask (chuyên viên + máy lãnh đạo ở cửa sổ khác)
+// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap | cvld | cvldask (chuyên viên + máy lãnh đạo ở cửa sổ khác) | cvldghim | cvldghimhet (lãnh đạo ở tab đã ghim)
 (() => {
   const sc = (location.hash || '#run').slice(1);
   const now = Date.now();
@@ -99,6 +99,8 @@
   const vdnErr = { 945: { at: t(80), text: 'trang đang hiện hộp “Chọn giấy chứng nhận thực hiện biến động” – trả lời hộp đó trước' } };
   const local = sc === 'empty' ? {} : { tbData: data, tbStage: stage, tbDone: done, tbOpts: opts, scanQ: q, tbBakAt: t(53), tbCur: '948', vdnTime, vdnErr };
   const session = sc === 'empty' ? {} : { 'live:7': live };
+  // tab Lãnh đạo đã ghim tài khoản (kho cookie riêng) ở cùng cửa sổ: #cvldghim, #cvldghimhet (hết phiên)
+  if (/^cvldghim/.test(sc)) session.ghimTt = { tabId: 8, tabs: [8], at: t(35), het: sc === 'cvldghimhet', n: 6, doi: 2 };
   // máy Lãnh đạo ở cửa sổ ẩn danh bên cạnh: bảng Chuyên viên hiện một dòng trạng thái
   if (/^cvld/.test(sc)) {
     const key = (x) => x.soBienNhan.replace(/\s+/g, '').toUpperCase();
@@ -114,6 +116,7 @@
         tt: ask ? { key: key(data[1]), so: data[1].soBienNhan } : null,
       },
     };
+    if (session.ghimTt) Object.assign(session['live:8'], { windowId: 1, ghim: true }); // tab đã ghim nằm cùng cửa sổ
   }
 
   const subs = [];
@@ -145,7 +148,16 @@
   const setLive = (p) => chrome.storage.session.set({ 'live:7': { ...session['live:7'], ...p, at: Date.now() } });
 
   window.chrome = {
-    runtime: { getManifest: () => ({ version: '1.0.0' }) },
+    runtime: {
+      getManifest: () => ({ version: '1.0.0' }),
+      // ghim / bỏ ghim: giả như bộ chạy nền
+      async sendMessage(m) {
+        if (!m || m.type !== 'vdn-ghim') return { ok: false };
+        if (m.act === 'bo') await chrome.storage.session.remove('ghimTt');
+        else await chrome.storage.session.set({ ghimTt: { tabId: m.act === 'mo' ? 9 : m.tabId, tabs: [m.tabId || 9], at: Date.now(), het: false, n: 6, doi: 0 } });
+        return { ok: true };
+      },
+    },
     extension: { inIncognitoContext: false },
     storage: { local: area(local, 'local'), session: area(session, 'session'), onChanged: { addListener: (f) => subs.push(f) } },
     windows: { getCurrent: async () => ({ id: 1 }), update: async () => ({ id: 1 }) },

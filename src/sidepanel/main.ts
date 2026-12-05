@@ -36,6 +36,7 @@ import type { Cmd, CmdReply, Live, LiveAsk, LiveLine } from '../shared/protocol'
 import { liveKey } from '../shared/protocol';
 import { ldInFilter, ldMatch, ldView } from '../shared/ld';
 import { panelIncog } from '../shared/window';
+import type { GhimTt } from '../shared/ghim';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
@@ -72,6 +73,7 @@ const S = {
   live: null as Live | null,
   winId: -1,
   winIncog: null as boolean | null, // cửa sổ chứa bảng là ẩn danh (null = chưa biết)
+  ghim: null as GhimTt | null, // tab đang mang kho cookie riêng (ghim tài khoản vào tab)
   activeTab: -1,
   pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
   pinCur: null as string | null,
@@ -124,7 +126,7 @@ function patch(el: Element | null, html: string) {
 }
 
 // ---------- trạng thái dùng chung ----------
-const incog = (): boolean => panelIncog(S.winIncog, S.live ? !!S.live.incog : null, !!(chrome.extension && chrome.extension.inIncognitoContext));
+const incog = (): boolean => panelIncog(S.winIncog, S.live ? !!S.live.incog : null, !!(chrome.extension && chrome.extension.inIncognitoContext), !!(S.live && S.live.ghim));
 const kOpts = (): 'tbOpts' | 'tbOptsAn' => (incog() ? 'tbOptsAn' : 'tbOpts');
 const opts = (): Opts => (incog() ? S.optsAn : S.optsN);
 const isLd = (): boolean => !S.xem && opts().vaiTro === 'ld';
@@ -133,7 +135,9 @@ const on = (k: keyof Opts, def: boolean): boolean => (def ? opts()[k] !== false 
 function pickLive() {
   const all = Object.values(S.lives).filter((l) => l && l.tabId != null && (S.winId < 0 || l.windowId === S.winId));
   const newest = (a: Live, b: Live) => (b.at || 0) - (a.at || 0);
-  S.live = all.find((l) => l.tabId === S.activeTab) || all.filter((l) => l.autoOn).sort(newest)[0] || all.sort(newest)[0] || null;
+  // không đứng ở tab VBDLIS nào: ưu tiên tab thường (Chuyên viên) trước tab đã ghim tài khoản (Lãnh đạo)
+  const rank = (a: Live, b: Live) => Number(!!a.ghim) - Number(!!b.ghim) || newest(a, b);
+  S.live = all.find((l) => l.tabId === S.activeTab) || all.filter((l) => l.autoOn).sort(rank)[0] || all.sort(rank)[0] || null;
 }
 
 const curId = (): string | null => {
@@ -572,8 +576,14 @@ function caidatHtml(): string {
     : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
   const data = `<section class="grp"><h3>Dữ liệu</h3><div class="card rows">${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div></section>`;
   const about = `<div class="card rows"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
+  const g = S.ghim;
+  const pinTab = S.live && S.live.tabId != null ? S.live.tabId : null;
+  const ghimRows = !g
+    ? `<button class="set" data-a="ghim"${pinTab == null ? ' disabled' : ''}><span class="lb">Ghim tab này</span>${pinTab == null ? '<span class="val">Chưa mở VBDLIS</span>' : ''}<span class="chev">${ic('right')}</span></button>`
+    : (g.tabId == null ? row('moGhim', 'Mở lại tab') : row('goGhim', 'Tab đã ghim', g.het ? 'Hết phiên' : hm(g.at))) + row('boGhim', 'Bỏ ghim');
+  const pin = `<section class="grp"><h3>Ghim tài khoản</h3><div class="card rows">${ghimRows}</div></section>`;
   const role = `<div class="seg role"><button data-a="role" data-v="cv" class="${isLd() ? '' : 'on'}">Chuyên viên</button><button data-a="role" data-v="ld" class="${isLd() ? 'on' : ''}">Lãnh đạo</button></div>`;
-  return role + acc + auto + data + about;
+  return role + acc + pin + auto + data + about;
 }
 
 // ---------- hộp hỏi ----------
@@ -893,6 +903,16 @@ function selectTb(id: string) {
 const XEM_CHAN = new Set(['auto', 'run', 'stop', 'rec', 'fill', 'bid', 'more', 'import', 'backup', 'restore', 'clearData', 'newDot', 'pickDir', 'delFile', 'clearFiles', 'role']);
 
 /** đưa tab của máy điền (và cửa sổ chứa nó) ra trước */
+/** ghim / bỏ ghim / mở lại tab mang kho cookie riêng (bộ chạy nền làm, xem src/background/ghim.ts) */
+async function sendGhim(act: 'ghim' | 'bo' | 'mo', tabId?: number) {
+  let r: { ok?: boolean; error?: string } | undefined;
+  try {
+    r = await chrome.runtime.sendMessage({ type: 'vdn-ghim', act, tabId });
+  } catch (e) {
+    r = { ok: false, error: String((e as Error).message || e) };
+  }
+  if (!r || !r.ok) toast((r && r.error) || 'Không ghim được', true);
+}
 async function focusTab(l: Live | null) {
   if (!l || l.tabId == null) return;
   try {
@@ -1034,6 +1054,21 @@ async function onAct(a: string, el: HTMLElement) {
     case 'clearFiles':
       S.sheet = { title: `Xóa ${S.scanQ.length} tệp khỏi hàng chờ`, btns: [{ label: 'Hủy' }, { label: 'Xóa', bad: true, run: () => removeScan(null) }] };
       break;
+    case 'ghim': {
+      const tabId = S.live && S.live.tabId != null ? S.live.tabId : null;
+      if (tabId == null) break;
+      S.sheet = { title: S.live && S.live.incog ? 'Chép phiên này sang tab thường' : 'Ghim tài khoản này vào tab', btns: [{ label: 'Hủy' }, { label: 'Ghim', pri: true, run: () => sendGhim('ghim', tabId) }] };
+      break;
+    }
+    case 'boGhim':
+      S.sheet = { title: 'Bỏ ghim', btns: [{ label: 'Hủy' }, { label: 'Bỏ ghim', bad: true, run: () => sendGhim('bo') }] };
+      break;
+    case 'moGhim':
+      await sendGhim('mo');
+      break;
+    case 'goGhim':
+      if (S.ghim && S.ghim.tabId != null) await focusTab({ tabId: S.ghim.tabId } as Live);
+      break;
     case 'role': {
       const v = el.dataset.v === 'ld' ? 'ld' : 'cv';
       if ((isLd() ? 'ld' : 'cv') !== v) await setOpt({ vaiTro: v, tuDong: false }); // đổi vai trò thì tắt Tự động, như bản cũ
@@ -1075,6 +1110,7 @@ async function load() {
   S.tbCur = st.tbCur == null ? null : String(st.tbCur);
   const ses: Record<string, unknown> = (await (chrome.storage.session.get as any)(null)) || {};
   for (const [k, v] of Object.entries(ses)) if (k.startsWith('live:') && v) S.lives[k] = v as Live;
+  S.ghim = (ses.ghimTt as GhimTt) || null;
   try {
     const w = await chrome.windows.getCurrent();
     S.winId = w.id ?? -1;
@@ -1092,6 +1128,7 @@ async function load() {
 
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'session') {
+    if (ch.ghimTt) S.ghim = (ch.ghimTt.newValue as GhimTt) || null;
     for (const [k, c] of Object.entries(ch)) {
       if (!k.startsWith('live:')) continue;
       if (c.newValue) S.lives[k] = c.newValue as Live;
