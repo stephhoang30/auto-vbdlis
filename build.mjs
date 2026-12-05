@@ -27,6 +27,8 @@ function copyStatic() {
   // máy điền: mã 1.0.3 + bản vá + lớp nối
   writeFileSync(join(out, 'engine.js'), buildEngine(readFileSync(p('src/legacy/panel.js'), 'utf8'), readFileSync(p('src/engine/bridge.js'), 'utf8')));
   for (const f of ['filler.js', 'np-lib.js', 'page-setter.js', 'recorder.js', 'offscreen.js', 'offscreen.html']) cpSync(p('src/legacy', f), join(out, f));
+  cpSync(p('src/engine/page-alert.js'), join(out, 'page-alert.js')); // chạy trong trang: hộp báo lỗi script của VBDLIS không chặn tab
+
   mkdirSync(join(out, 'sidepanel'), { recursive: true });
   for (const f of ['index.html', 'panel.css']) cpSync(p('src/sidepanel', f), join(out, 'sidepanel', f));
   cpSync(p('icons'), join(out, 'icons'), { recursive: true });

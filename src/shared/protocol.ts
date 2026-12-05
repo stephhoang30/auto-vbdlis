@@ -90,6 +90,8 @@ export interface Live {
   asks: LiveAsk[];
   /** VBDLIS đang hiện hộp “Xác thực người dùng” (người tự giải); resume = xong thì máy điền tự chạy tiếp */
   captcha?: { at: number; resume: boolean } | null;
+  /** hộp báo lỗi script của VBDLIS gần nhất mà tiện ích đã không cho hiện (n = số lần từ lúc trang tải) */
+  pageErr?: { at: number; text: string; n: number } | null;
   scanN: number;
   at: number;
 }

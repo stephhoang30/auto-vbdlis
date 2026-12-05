@@ -4,7 +4,7 @@
   //  - ra:  { type: 'vdn-live', live }  → bộ chạy nền lưu theo tab cho bảng bên đọc
   //  - vào: { type: 'vdn-cmd', cmd, … } ← bảng bên
   // =====================================================================================
-  const BR = { pre: null, seq: 0, timer: null, last: '', asks: [] };
+  const BR = { pre: null, seq: 0, timer: null, last: '', asks: [], pageErr: null };
 
   host.inert = true; // không nhận tiêu điểm / phím Tab của trang
   host.setAttribute('aria-hidden', 'true');
@@ -119,6 +119,14 @@
       });
     } catch (e) {}
   }
+
+  // --- hộp báo lỗi script của VBDLIS (“Nội dung lỗi: … Tập tin lỗi: … Dòng: …”) mà page-alert.js đã không cho hiện: giữ câu cuối cho bảng bên ---
+  document.addEventListener('vdn-page-alert', (e) => {
+    const text = brClean(e && e.detail).slice(0, 300);
+    if (!text) return;
+    BR.pageErr = { at: Date.now(), text, n: ((BR.pageErr && BR.pageErr.n) || 0) + 1 };
+    brSoon();
+  });
 
   // --- đo thời gian máy điền chạy cho từng TB (khóa `vdnTime`: TB → ms; chỉ tính lúc đang chạy, không tính lúc chờ hộp xác thực) ---
   const TM = { tb: null, last: 0, add: {}, flushAt: 0, busy: false };
@@ -289,6 +297,7 @@
       holds: [...S.autoHold].map(([tb, h]) => ({ tb: String(tb), kind: (h && h.kind) || '' })),
       asks: BR.asks,
       captcha: CAP.at ? { at: CAP.at, resume: CAP.resume } : null,
+      pageErr: BR.pageErr,
       scanN: q.length,
     };
   }
