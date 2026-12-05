@@ -5,6 +5,7 @@
 // Phần định tuyến `vbdlis-ln-*` giữ đúng hành vi của background.js bản 1.0.3.
 
 import { boGhim, ghim, initGhim, isGhim, moLaiGhim } from './ghim';
+import { noiTabDangMo } from './noi-tab';
 
 declare function importScripts(...urls: string[]): void;
 declare const vbdlisPageSetter: (...a: any[]) => any;
@@ -20,8 +21,10 @@ initGhim(); // ghim tài khoản vào tab (kho cookie riêng theo tab)
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  void noiTabDangMo(); // vừa cài / nạp lại tiện ích: tab VBDLIS mở sẵn chưa có máy điền
 });
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+void noiTabDangMo(); // bộ chạy nền vừa khởi động (cả lúc bật lại tiện ích, không có sự kiện onInstalled)
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
@@ -238,6 +241,11 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       return { ok: true, result: r && r.result };
     }
     // ----- bảng bên: ghim tài khoản vào tab -----
+    // ----- bảng bên vừa mở / đổi tab mà chưa thấy máy điền: nạp vào tab VBDLIS đang mở, khỏi tải lại trang -----
+    case 'vdn-noi': {
+      if (tab) return { ok: false }; // chỉ nhận từ trang của tiện ích
+      return { ok: true, n: await noiTabDangMo() };
+    }
     case 'vdn-ghim': {
       if (tab) return { ok: false, error: 'Lệnh không hợp lệ' }; // chỉ nhận từ trang của tiện ích, không nhận từ trang web
       if (msg.act === 'ghim') return ghim(Number(msg.tabId));
@@ -253,7 +261,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return;
   if (msg.type === 'vbdlis-ln-offscreen-beep') return; // của trang ẩn
-  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live' && msg.type !== 'vdn-ghim') return;
+  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live' && msg.type !== 'vdn-ghim' && msg.type !== 'vdn-noi') return;
   handle(msg, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: friendlyError(e) }));
   return true; // trả lời bất đồng bộ
 });
