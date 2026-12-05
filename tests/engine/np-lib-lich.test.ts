@@ -65,7 +65,7 @@ function setup({ dp, sticks = true }: { dp: boolean; sticks?: boolean }) {
 
 describe('np-lib: đóng lịch sau khi điền', () => {
   it('bản vá khớp đúng mã np-lib 1.0.3 và đổi số bản', () => {
-    expect(built).toContain('const VERSION = 36;');
+    expect(built).toContain('const VERSION = 37;');
     expect(built).toContain('async function fillRaw(');
     expect(built.match(/async function fill\(/g)?.length).toBe(1);
   });

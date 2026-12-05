@@ -129,14 +129,109 @@ export const patches = [
         'gt-thieu-thi-hoan'
       ),
   },
+  {
+    name: 'ont-cln',
+    // Thửa ONT+CLN (người dùng 05/12): bản cũ đưa nguyên “ONT+CLN” vào ô MĐSD cấp giấy (chỉ có ONT, CLN riêng) → không chọn được, TB tạm hoãn.
+    // Nay bộ điền chọn ONT cho dòng 1; tổng > 360 m² thì bước np-lib B_ontCln sửa dòng 1 còn 360 m² và thêm dòng 2 CLN phần còn lại
+    // (cả ở cửa sổ thửa lúc Tiếp nhận nếu cửa sổ đó có khung Mục đích sử dụng); ≤ 360 m² thì cả thửa ONT. Hàm brOntCln… ở bridge.js.
+    apply(src) {
+      src = replaceExact(
+        src,
+        '    if (isNP()) return m; // Xã Lục Nam (xã – đất ở nông thôn): giữ nguyên ONT, không đổi ODT\n',
+        '    if (isNP()) return brMdsdNP(t, m); // Xã Lục Nam (xã – đất ở nông thôn): giữ nguyên ONT, không đổi ODT; ONT+CLN ≤ 360 m² → ONT\n',
+        1,
+        'ont-cln/doi-chieu'
+      );
+      src = replaceExact(src, '        mdsd: thuaMdsd(t),\n', '        mdsd: brMdsdDien(t),\n', 1, 'ont-cln/dien');
+      src = replaceExact(
+        src,
+        '        if (!pf.f) throw new Error(pf.err);\n        const bad = pf.f.results.filter((x) => !x.ok);\n',
+        "        if (!pf.f) throw new Error(pf.err);\n        if (it.kind === 'thua') await brOntCln(it.t, cur);\n        const bad = pf.f.results.filter((x) => !x.ok);\n",
+        1,
+        'ont-cln/nhap-don'
+      );
+      return replaceExact(
+        src,
+        '          if (!pf.f) throw new Error(pf.err);\n          f = pf.f;\n',
+        '          if (!pf.f) throw new Error(pf.err);\n          f = pf.f;\n          await brOntCln(t, cur, false);\n',
+        1,
+        'ont-cln/tiep-nhan'
+      );
+    },
+  },
 ];
+
+// Bước np-lib B_ontCln (chèn vào STEPS). a: { tong, ont, cln, thoiHan, nguonGoc, batBuoc }
+const NP_ONT_CLN = `    async B_ontCln(a, log) {
+      const pm = qa('.modal').filter(vis).filter((m) => q('.form-mucdichsudung', m)).pop();
+      if (!pm) {
+        if (a.batBuoc) throw new Error('Không thấy khung Mục đích sử dụng trong cửa sổ thửa');
+        log.push('Cửa sổ thửa không có khung Mục đích sử dụng – không thêm CLN');
+        return { skipped: true };
+      }
+      const fs = q('.form-mucdichsudung', pm);
+      const sels = () => qa('select[name="loaiMucDichSuDungId"]', fs);
+      const rowOf = (s) => s.closest('.item-duplicate');
+      const s1 = must(sels()[0], 'MĐSD dòng 1');
+      if (s1.value !== 'ONT') await sel2(s1, 'ONT');
+      const r1 = rowOf(s1);
+      const d1 = qa('input[name="dienTich"]', r1);
+      await fill(must(d1[0], 'Diện tích MĐSD dòng 1'), a.ont, { numeric: true, label: 'Diện tích ONT' });
+      if (d1[1]) await fill(d1[1], a.ont, { numeric: true, label: 'Diện tích nguồn gốc ONT' });
+      await sleep(300);
+      if (sels().length < 2) {
+        const fw = q(':scope > .form-wrapper', r1);
+        const add = must(fw && q(':scope > .group-action > a.btnAdd', fw), 'nút Thêm (+) của dòng MĐSD');
+        // nút Thêm chỉ ăn khi dòng đang được chọn (thử trên trang 05/12: bấm thẳng không ăn, bấm vào khung trước thì ăn) → chọn dòng như người bấm vào khung
+        for (let k = 0; k < 2 && sels().length < 2; k++) {
+          fw.click();
+          await sleep(300);
+          add.click();
+          try { await waitFor(() => sels().length >= 2, 4000, 150, 'dòng MĐSD thứ 2'); } catch (e) { /* thử lại */ }
+        }
+        if (sels().length < 2) {
+          const tip = qa('.tooltip-inner, .help-block, .error, .validation-message', pm).filter(vis).map((e) => norm(e.textContent)).filter(Boolean).slice(0, 2).join(' · ');
+          throw new Error('Bấm Thêm (+) của dòng MĐSD mà không có dòng 2' + (tip ? ' (trang báo: ' + tip + ')' : ''));
+        }
+      }
+      const s2 = sels()[1];
+      const r2 = rowOf(s2);
+      await sel2(s2, 'CLN');
+      await sleep(300);
+      const d2 = qa('input[name="dienTich"]', r2);
+      await fill(must(d2[0], 'Diện tích MĐSD dòng 2'), a.cln, { numeric: true, label: 'Diện tích CLN' });
+      if (d2[1]) await fill(d2[1], a.cln, { numeric: true, label: 'Diện tích nguồn gốc CLN' });
+      const th = q('input[name="thoiHanSuDung"]', r2);
+      if (th && a.thoiHan) setVal(th, a.thoiHan);
+      const ng = q('select[name="loaiNguonGocSuDungDatId"]', r2);
+      if (ng && a.nguonGoc) await sel2(ng, a.nguonGoc);
+      await sleep(300);
+      // kiểm lại cả hai dòng + diện tích thửa
+      const errs = [];
+      const [x1, x2] = sels();
+      if (sels().length !== 2) errs.push('có ' + sels().length + ' dòng MĐSD');
+      if (x1.value !== 'ONT') errs.push('dòng 1 là ' + x1.value);
+      if (!x2 || x2.value !== 'CLN') errs.push('dòng 2 là ' + (x2 ? x2.value : 'trống'));
+      if (!sameVal(d1[0], a.ont, true)) errs.push('DT dòng 1 "' + d1[0].value + '"');
+      if (!sameVal(d2[0], a.cln, true)) errs.push('DT dòng 2 "' + d2[0].value + '"');
+      const stt = qa('input[name="soThuTu"]', fs).map((x) => norm(x.value));
+      if (stt.join(',') !== '1,2') errs.push('số thứ tự ' + stt.join(','));
+      const dtThua = qa('input[name="dienTich"]', pm).find((x) => !fs.contains(x));
+      if (a.tong && dtThua && !sameVal(dtThua, a.tong, true)) errs.push('DT thửa "' + dtThua.value + '"');
+      if (th && a.thoiHan && norm(th.value) !== norm(a.thoiHan)) errs.push('thời hạn dòng 2 "' + th.value + '"');
+      if (errs.length) throw new Error('MĐSD ONT+CLN chưa đúng: ' + errs.join(', '));
+      log.push('MĐSD: ONT ' + a.ont + ' m² (STT 1) + CLN ' + a.cln + ' m² (STT 2)');
+      return { ont: a.ont, cln: a.cln };
+    },
+
+`;
 
 /** Bản vá lên np-lib.js (bước riêng Lục Nam, chạy trong trang – world MAIN). */
 export const npLibPatches = [
   {
     name: 'np-doi-ban',
     // np-lib nạp lại mỗi lần gọi nhưng bỏ qua nếu trang đã có bản cùng số → đổi số để bản vá có hiệu lực cả ở tab chưa F5.
-    apply: (src) => replaceExact(src, '  const VERSION = 35;', '  const VERSION = 36;', 1, 'np-doi-ban'),
+    apply: (src) => replaceExact(src, '  const VERSION = 35;', '  const VERSION = 37;', 1, 'np-doi-ban'),
   },
   {
     name: 'dong-lich-sau-khi-dien',
@@ -156,6 +251,20 @@ export const npLibPatches = [
           "  async function fillRaw(el, v, { numeric = false, label = '' } = {}) {\n",
         1,
         'dong-lich-sau-khi-dien'
+      ),
+  },
+  {
+    name: 'np-ont-cln',
+    // Thửa ONT+CLN > 360 m² (người dùng 05/12): cửa sổ “Thông tin thửa đất” › Mục đích sử dụng. Bộ điền đã chọn ONT dòng 1 với cả diện tích.
+    // Bước này: dòng 1 còn 360 m² (cả Diện tích của Nguồn gốc dòng 1), bấm nút Thêm (+) của dòng 1 (nút chỉ hiện và chỉ ăn khi dòng đang được chọn,
+    // trang không cho thêm khi dòng 1 còn trống) → dòng 2 (Số thứ tự 2 trang tự đánh): CLN, phần còn lại, thời hạn + nguồn gốc của đất nông nghiệp.
+    apply: (src) =>
+      replaceExact(
+        src,
+        '    async B_ensureTicks(a, log) {',
+        NP_ONT_CLN + '    async B_ensureTicks(a, log) {',
+        1,
+        'np-ont-cln'
       ),
   },
 ];

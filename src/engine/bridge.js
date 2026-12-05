@@ -327,6 +327,38 @@
   new MutationObserver(brSoon).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'disabled'] });
   const brBeat = setInterval(() => (host.isConnected ? brSoon() : clearInterval(brBeat)), 1500);
 
+  // --- thửa ONT+CLN (Lục Nam, người dùng 05/12): tổng > 360 m² → MĐSD dòng 1 ONT 360 m², bấm Thêm → dòng 2 CLN phần còn lại;
+  // tổng ≤ 360 m² → cả thửa ONT, không có CLN. Dữ liệu (đơn, TBXN, phân khai) chỉ có tổng diện tích.
+  // Chỉ dùng khai báo function (không const): thuaMdsd gọi tới lúc bảng vừa dựng, trước khi đoạn này chạy.
+  function brOntClnTach(t) {
+    const m = String((t && t.mdsd) || '').trim();
+    if (!/^(ONT\s*[+,/;&]\s*CLN|CLN\s*[+,/;&]\s*ONT)$/i.test(m)) return null;
+    const a = normArea(t.dienTich);
+    if (a.err || !a.v) return null;
+    const tong = parseFloat(a.v);
+    if (!(tong > 360)) return { tong: a.v, ont: a.v, cln: '' };
+    return { tong: a.v, ont: '360', cln: String(Math.round((tong - 360) * 100) / 100) };
+  }
+  // mã MĐSD để đối chiếu với đơn: ≤ 360 m² chỉ còn ONT
+  function brMdsdNP(t, m) {
+    const x = brOntClnTach(t);
+    return x && !x.cln ? 'ONT' : m;
+  }
+  // mã bộ điền chọn ở ô MĐSD cấp giấy của dòng 1 (ô chỉ chọn được một mã)
+  function brMdsdDien(t) {
+    const m = thuaMdsd(t);
+    return isNP() && brOntClnTach(t) ? 'ONT' : m;
+  }
+  // cửa sổ thửa đã điền xong dòng 1 (ONT, cả diện tích) → sửa dòng 1 còn 360 m², thêm dòng 2 CLN (np-lib B_ontCln, chạy trong trang)
+  async function brOntCln(t, cur, batBuoc = true) {
+    const x = isNP() ? brOntClnTach(t) : null;
+    if (!x || !x.cln) return;
+    cur.wait(`MĐSD: ONT ${x.ont} m² dòng 1, thêm CLN ${x.cln} m² dòng 2…`);
+    const args = { tong: x.tong, ont: x.ont, cln: x.cln, thoiHan: XD().thoiHan, nguonGoc: XD().nguonGoc, batBuoc };
+    const r = await send({ type: 'vbdlis-ln-np-lib', step: 'B_ontCln', args });
+    if (!r || !r.ok) throw new Error('MĐSD ONT+CLN: ' + ((r && r.error) || 'không chạy được'));
+  }
+
   // --- ghi thao tác: bộ ghi cũ (recorder.js) bật / dừng từ bảng bên vì bảng cũ trên trang đã bị giấu ---
   const brRecOn = () => {
     const b = root.querySelector('#rec');
