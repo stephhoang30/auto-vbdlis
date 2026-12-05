@@ -326,6 +326,31 @@
   new MutationObserver(brSoon).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'disabled'] });
   const brBeat = setInterval(() => (host.isConnected ? brSoon() : clearInterval(brBeat)), 1500);
 
+  // --- vai trò theo tài khoản đang đăng nhập ---
+  // Mỗi cửa sổ đăng nhập một tài khoản (thường = Chuyên viên, ẩn danh = Lãnh đạo). Tài khoản trên trang trùng ô Lãnh đạo → vai trò Lãnh đạo,
+  // trùng ô Chuyên viên → Chuyên viên. Vai trò đang lưu lệch (bản trước bảng ẩn danh có thể ghi nhầm sang cửa sổ thường) thì tự sửa
+  // bằng chính ô chọn vai trò của máy điền (đổi vai trò lúc Tự động đang bật thì máy tắt Tự động như khi người đổi tay).
+  const brAcc = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  function brPageUser() {
+    const b = document.querySelector('a.user-profile b');
+    return brAcc(b && b.textContent);
+  }
+  function brRoleByUser() {
+    if (!host.isConnected || S.running || S.busy) return '';
+    const u = brPageUser();
+    const cv = brAcc(S.opts.ctCV);
+    const ld = brAcc(S.opts.ctLD);
+    if (!u || !cv || !ld || cv === ld) return '';
+    const want = u === ld ? 'ld' : u === cv ? 'cv' : '';
+    if (!want || want === (isLd() ? 'ld' : 'cv')) return '';
+    const sel = root.querySelector('#optVaiTro');
+    if (!sel) return '';
+    sel.value = want;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return want;
+  }
+  const brRoleTimer = setInterval(() => (host.isConnected ? brRoleByUser() : clearInterval(brRoleTimer)), 3000);
+
   // --- lệnh từ bảng bên ---
   const brEl = (sel) => {
     const el = root.querySelector(sel);
