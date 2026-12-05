@@ -93,6 +93,8 @@ export interface Live {
   /** hộp báo lỗi script của VBDLIS gần nhất mà tiện ích đã không cho hiện (n = số lần từ lúc trang tải) */
   pageErr?: { at: number; text: string; n: number } | null;
   scanN: number;
+  /** đang ghi thao tác (bộ ghi recorder.js) */
+  rec?: boolean;
   at: number;
 }
 
@@ -106,6 +108,7 @@ export type Cmd =
   | { cmd: 'stop' }
   | { cmd: 'tb'; tb: string }
   | { cmd: 'nav'; id: 'prev' | 'next' | 'nextTodo' | 'scan' | 'raChk' | 'bulkBtn' | 'rec' | 'resetDone' | 'ldScanBtn' }
+  | { cmd: 'rec' }
   | { cmd: 'stage'; tb?: string; v: 'chua' | 'tn' | 'xong' | 'hoan'; confirm?: boolean[]; reason?: string }
   | { cmd: 'fill'; kind: 'bienNhan' | 'chu' | 'thua' | 'gt'; i?: number }
   | { cmd: 'click'; bid: string; confirm?: boolean[]; prompt?: string }

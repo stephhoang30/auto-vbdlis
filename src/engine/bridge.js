@@ -299,6 +299,7 @@
       captcha: CAP.at ? { at: CAP.at, resume: CAP.resume } : null,
       pageErr: BR.pageErr,
       scanN: q.length,
+      rec: brRecOn(),
     };
   }
   function brPublish() {
@@ -325,6 +326,24 @@
   // mọi thay đổi trạng thái của máy điền đều vẽ vào khung ẩn → theo dõi khung là đủ
   new MutationObserver(brSoon).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'disabled'] });
   const brBeat = setInterval(() => (host.isConnected ? brSoon() : clearInterval(brBeat)), 1500);
+
+  // --- ghi thao tác: bộ ghi cũ (recorder.js) bật / dừng từ bảng bên vì bảng cũ trên trang đã bị giấu ---
+  const brRecOn = () => {
+    const b = root.querySelector('#rec');
+    return !!(b && b.classList.contains('on'));
+  };
+  async function brRec() {
+    const R = await recorder();
+    if (!R) throw new Error('Không bật được bộ ghi thao tác trên trang này');
+    const i = await R.info();
+    // bản ghi cũ chưa xuất file: xuất ra Tải xuống trước rồi mới ghi mới, không mất bản cũ
+    if (!i.on && i.has && !i.exported) await R.exportFile();
+    brPre({ confirm: [true] });
+    await toggleRec();
+    brSoon();
+    return !i.on;
+  }
+  document.addEventListener('vbdlis-ln-rec', () => brSoon());
 
   // --- vai trò theo tài khoản đang đăng nhập ---
   // Mỗi cửa sổ đăng nhập một tài khoản (thường = Chuyên viên, ẩn danh = Lãnh đạo). Tài khoản trên trang trùng ô Lãnh đạo → vai trò Lãnh đạo,
@@ -398,6 +417,9 @@
       case 'nav':
         if (!BR_NAV.includes(m.id)) throw new Error('Lệnh không hợp lệ');
         brEl('#' + m.id).click();
+        return {};
+      case 'rec':
+        await brRec();
         return {};
       case 'stage': {
         if (S.running) throw new Error('Đang chạy – dừng trước đã');
