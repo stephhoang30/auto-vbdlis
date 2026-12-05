@@ -410,7 +410,7 @@ function ldHosoHtml(): string {
 
 function ldChipsHtml(v: LdView): string {
   const defs: [LdFilter, string][] = [['all', 'Tất cả'], ['cho', 'Chờ'], ['ok', 'Đã duyệt'], ['loi', 'Lỗi']];
-  return defs.map(([f, label]) => `<button class="chip${S.ldFilter === f ? ' on' : ''}" data-a="ldChip" data-f="${f}">${label}<b>${v.rows.filter((r) => ldInFilter(r, f)).length}</b></button>`).join('');
+  return defs.map(([f, label]) => `<button class="chip${S.ldFilter === f ? ' on' : ''}" data-a="ldChip" data-f="${f}"><b>${v.rows.filter((r) => ldInFilter(r, f)).length}</b><span>${label}</span></button>`).join('');
 }
 
 function ldListHtml(v: LdView): string {
@@ -496,7 +496,7 @@ function chipsHtml(): string {
       const tbs = S.data.filter((x) => inFilter(x, f));
       // ô Xong ghi thêm số thửa của các TB đã xong (người dùng 05/12)
       const thua = f === 'xong' ? `<i>${tbs.reduce((n, x) => n + (x.thua || []).length, 0).toLocaleString('vi-VN')} thửa</i>` : '';
-      return `<button class="chip${S.filter === f ? ' on' : ''}" data-a="chip" data-f="${f}">${label}<b>${tbs.length}</b>${thua}</button>`;
+      return `<button class="chip${S.filter === f ? ' on' : ''}" data-a="chip" data-f="${f}"><b>${tbs.length}</b><span>${label}${thua}</span></button>`;
     })
     .join('');
 }
