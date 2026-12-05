@@ -104,6 +104,24 @@ button:focus-visible,input:focus-visible,.sw:focus-visible,.item:focus-visible{o
 .bar{height:5px;border-radius:999px;background:var(--fill-2);margin-top:7px;overflow:hidden}
 .bar i{display:block;height:100%;min-width:5px;border-radius:999px;background:var(--accent)}
 
+/* máy Lãnh đạo ở cửa sổ khác: một dòng */
+.ldrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;min-height:34px;padding:5px 8px 5px 14px;border:1px solid var(--card-line);border-radius:999px;background:var(--card);box-shadow:var(--card-shadow);text-align:left;transition:transform .15s}
+.ldrow:active{transform:scale(.98)}
+.ldrow .dot{color:var(--faint)}
+.ldrow.on .dot,.ldrow.run .dot{color:var(--accent)}
+.ldrow.run .dot{animation:pulse 1.2s ease-in-out infinite}
+.ldrow.warn{background:var(--warn-bg);border-color:transparent;box-shadow:none}
+.ldrow.warn .dot,.ldrow.warn .stt{color:var(--warn)}
+.ldrow .lb{font-weight:600}
+.ldrow .stt{font-weight:600;color:var(--muted);overflow-wrap:anywhere}
+.ldrow .nums{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.ldrow .nums span{display:inline-flex;align-items:center;gap:3px}
+.ldrow .nums .ok{color:var(--accent);font-weight:600}
+.ldrow .nums .ok svg{width:12px;height:12px;stroke-width:3}
+.ldrow .nums .bad{color:var(--bad);font-weight:600}
+.ldrow .chev{display:grid;color:var(--faint)}
+.ldrow .chev svg{width:15px;height:15px}
+
 /* hồ sơ đang làm */
 .tb{padding:14px}
 .tb-head{display:flex;align-items:flex-start;gap:6px}

@@ -161,6 +161,35 @@ function ldv(): LdView | null {
   return ldMemo.v;
 }
 
+/** bảng Chuyên viên: máy Lãnh đạo đang chạy ở tab / cửa sổ khác (thường là cửa sổ ẩn danh) → một dòng trạng thái ở màn Hồ sơ,
+ *  khỏi phải mở bảng bên kia (người dùng 05/12: mở hai cửa sổ hai bảng nhìn rối) */
+let ldOtherMemo: { live: Live; data: Tb[]; stage: Record<string, StageRec>; t: number; v: LdView } | null = null;
+function ldOther(): { l: Live; v: LdView | null; need: boolean } | null {
+  if (isLd() || S.xem) return null;
+  const mine = S.live ? S.live.tabId : null;
+  const l = Object.values(S.lives)
+    .filter((x) => x && x.tabId != null && x.tabId !== mine && x.role === 'ld')
+    .sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (!l) return null;
+  let v: LdView | null = null;
+  if (l.ldv) {
+    const t = Math.floor(Date.now() / 30000);
+    const m = ldOtherMemo;
+    if (!m || m.live !== l || m.data !== S.data || m.stage !== S.stage || m.t !== t) ldOtherMemo = { live: l, data: S.data, stage: S.stage, t, v: ldView(l.ldv, S.data, Date.now(), undefined, S.stage) };
+    v = ldOtherMemo!.v;
+  }
+  return { l, v, need: !!(l.captcha || l.need || (v && v.ask)) };
+}
+function ldOtherHtml(): string {
+  const o = ldOther();
+  if (!o) return '';
+  const { l, v } = o;
+  const st = l.captcha ? 'Chờ xác thực' : v && v.ask ? (v.ask.kind === 'wait' ? 'Bấm Thực thi' : 'Dừng') : l.need ? 'Cần bạn' : !v && l.status && l.status.text ? plain(l.status.text).replace(/^Lãnh đạo:\s*/i, '') : '';
+  const nums = v ? `<span class="ok">${ic('check')}${v.ok}</span><span>chờ ${v.cho}</span>${v.loi ? `<span class="bad">lỗi ${v.loi}</span>` : ''}` : '';
+  const cls = o.need ? 'warn' : l.running ? 'run' : l.autoOn ? 'on' : 'off';
+  return `<button class="ldrow ${cls}" data-a="goLd"><span class="dot"></span><span class="lb">Lãnh đạo</span>${st ? `<span class="stt">${esc(st)}</span>` : ''}<span class="nums">${nums}</span><span class="chev">${ic('right')}</span></button>`;
+}
+
 const needsYou = (id: string | null): boolean => {
   const l = S.live;
   if (!l || !followsEngine(id)) return false;
@@ -238,7 +267,8 @@ async function setOpt(patchOpts: Partial<Opts>) {
 function navHtml(): string {
   const l = S.live;
   const v = ldv();
-  const need = l && (l.need || l.captcha || (v ? v.ask : isLd() ? 0 : l.holds.length)) ? 1 : 0;
+  const lo = ldOther();
+  const need = (l && (l.need || l.captcha || (v ? v.ask : isLd() ? 0 : l.holds.length))) || (lo && lo.need) ? 1 : 0;
   const b = (v: View, icon: string, label: string, badge = 0) =>
     `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-label="${label}" title="${label}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span></button>`;
   return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() || S.xem ? '' : b('tep', 'folder', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
@@ -391,7 +421,7 @@ function ldListHtml(v: LdView): string {
 function hosoHtml(): string {
   const l = S.live;
   if (isLd()) return ldHosoHtml();
-  if (!S.data.length) return `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
+  if (!S.data.length) return ldOtherHtml() + `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
   const id = curId();
   const tb = tbOf(id)!;
   const r = recOf(id);
@@ -440,7 +470,7 @@ function hosoHtml(): string {
   }</div><button class="icon-btn" data-a="more" aria-label="Đánh dấu">${ic('more')}</button><button class="icon-btn" data-a="prev" aria-label="TB trước">${ic('left')}</button><button class="icon-btn" data-a="next" aria-label="TB sau">${ic('right')}</button></div>${steps}${askCard}${tasks}</div>`;
 
   const log = S.logOpen && l && l.result.length ? `<div class="card logcard"><div class="lines">${linesHtml(l.result)}</div></div>` : '';
-  return capHtml() + batch + card + log + queueHtml(id);
+  return capHtml() + batch + ldOtherHtml() + card + log + queueHtml(id);
 }
 
 // ---------- vẽ: Danh sách ----------
@@ -862,6 +892,15 @@ function selectTb(id: string) {
 // xem đợt cũ: không cho lệnh máy điền và việc sửa dữ liệu đợt đang làm
 const XEM_CHAN = new Set(['auto', 'run', 'stop', 'rec', 'fill', 'bid', 'more', 'import', 'backup', 'restore', 'clearData', 'newDot', 'pickDir', 'delFile', 'clearFiles', 'role']);
 
+/** đưa tab của máy điền (và cửa sổ chứa nó) ra trước */
+async function focusTab(l: Live | null) {
+  if (!l || l.tabId == null) return;
+  try {
+    const t = await chrome.tabs.update(l.tabId, { active: true });
+    if (t && t.windowId != null) await chrome.windows.update(t.windowId, { focused: true });
+  } catch (e) {}
+}
+
 async function onAct(a: string, el: HTMLElement) {
   const l = S.live;
   if (S.xem && XEM_CHAN.has(a)) {
@@ -943,13 +982,12 @@ async function onAct(a: string, el: HTMLElement) {
     case 'report':
       reportSheet();
       break;
-    case 'goTab': {
-      const l = S.live;
-      if (!l || l.tabId == null) break;
-      try {
-        const t = await chrome.tabs.update(l.tabId, { active: true });
-        if (t && t.windowId != null) await chrome.windows.update(t.windowId, { focused: true });
-      } catch (e) {}
+    case 'goTab':
+      await focusTab(S.live);
+      break;
+    case 'goLd': {
+      const o = ldOther();
+      await focusTab(o && o.l);
       break;
     }
     case 'backup':

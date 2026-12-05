@@ -1,5 +1,5 @@
 // Giả lập chrome.* để xem bảng bên ngoài Chrome (node build.mjs --preview → dist/xem-thu/index.html#run).
-// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap
+// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap | cvld | cvldask (chuyên viên + máy lãnh đạo ở cửa sổ khác)
 (() => {
   const sc = (location.hash || '#run').slice(1);
   const now = Date.now();
@@ -99,6 +99,22 @@
   const vdnErr = { 945: { at: t(80), text: 'trang đang hiện hộp “Chọn giấy chứng nhận thực hiện biến động” – trả lời hộp đó trước' } };
   const local = sc === 'empty' ? {} : { tbData: data, tbStage: stage, tbDone: done, tbOpts: opts, scanQ: q, tbBakAt: t(53), tbCur: '948', vdnTime, vdnErr };
   const session = sc === 'empty' ? {} : { 'live:7': live };
+  // máy Lãnh đạo ở cửa sổ ẩn danh bên cạnh: bảng Chuyên viên hiện một dòng trạng thái
+  if (/^cvld/.test(sc)) {
+    const key = (x) => x.soBienNhan.replace(/\s+/g, '').toUpperCase();
+    const it = (k, p) => ({ key: key(data[k]), so: key(data[k]), st: 'cho', at: t(40 - k), okAt: 0, fwdAt: 0, n: 0, retryAt: 0, msg: '', wait: false, ...p });
+    const ask = sc === 'cvldask';
+    session['live:8'] = {
+      ...live, tabId: 8, windowId: 2, incog: true, role: 'ld', path: '/dc/XuLyCongViec', cur: null, recv: null, running: !ask, need: false, result: [],
+      status: { text: ask ? 'Lãnh đạo: chờ bạn bấm Thực thi' : `Lãnh đạo: chuyển tiếp ${key(data[0])}`, bad: false },
+      ldv: {
+        items: [it(0), it(1, ask ? { wait: t(1) } : {}), it(2, { st: 'loi', n: 1, msg: 'Không thấy bước 4' }), it(4, { st: 'ok', okAt: t(7) }), it(5, { st: 'ok', okAt: t(12) }), it(6, { st: 'ok', okAt: t(18) })],
+        cur: ask ? null : { key: key(data[0]), so: data[0].soBienNhan, phase: 'ct', at: t(0.5) },
+        block: '', max: 3, to4: 'bgi.cv_demo', idleAt: 0, waitMs: 60000,
+        tt: ask ? { key: key(data[1]), so: data[1].soBienNhan } : null,
+      },
+    };
+  }
 
   const subs = [];
   const fire = (area, ch) => subs.forEach((f) => f(ch, area));
