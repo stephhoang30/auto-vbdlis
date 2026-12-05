@@ -235,36 +235,12 @@ async function setOpt(patchOpts: Partial<Opts>) {
 }
 
 // ---------- vẽ: phần chung ----------
-function pillHtml(): string {
-  const l = S.live;
-  if (!l) return `<span class="pill idle">Chưa mở VBDLIS</span>`;
-  if (l.captcha) return `<span class="pill warn"><span class="dot"></span>Chờ xác thực</span>`;
-  const v = ldv();
-  if (l.need || (v && v.ask) || (!isLd() && l.cur != null && l.holds.some((h) => h.tb === String(l.cur)))) return `<span class="pill warn"><span class="dot"></span>Cần bạn</span>`;
-  if (l.running) return `<span class="pill run"><span class="dot"></span>Đang chạy</span>`;
-  if (v && v.idle && l.auto) return `<span class="pill idle"><span class="dot"></span>Chờ hồ sơ</span>`;
-  if (l.auto) return `<span class="pill"><span class="dot"></span>Tự động</span>`;
-  return `<span class="pill idle">Tắt</span>`;
-}
-
-function topHtml(): string {
-  if (S.xem && S.view !== 'caidat') return `<span class="name">${esc(S.xem.ten)}</span><span class="pill idle">Đợt cũ</span>`;
-  if (S.view === 'caidat')
-    return `<span class="name">Cài đặt</span><span class="seg"><button data-a="role" data-v="cv" class="${isLd() ? '' : 'on'}">Chuyên viên</button><button data-a="role" data-v="ld" class="${isLd() ? 'on' : ''}">Lãnh đạo</button></span>`;
-  if (S.view === 'tep') {
-    const n = S.scanQ.length;
-    const size = S.scanQ.reduce((a, x) => a + (x.size || 0), 0);
-    return `<span class="name">Tệp</span><span class="pill idle">${S.busy ? esc(S.busy) : n ? `${n} tệp · ${mb(size)}` : '0 tệp'}</span>`;
-  }
-  return `<span class="name">${isLd() ? 'Lãnh đạo' : S.view === 'ds' ? 'Danh sách' : 'VBDLIS Điền Nhanh'}</span>${pillHtml()}`;
-}
-
 function navHtml(): string {
   const l = S.live;
   const v = ldv();
   const need = l && (l.need || l.captcha || (v ? v.ask : isLd() ? 0 : l.holds.length)) ? 1 : 0;
   const b = (v: View, icon: string, label: string, badge = 0) =>
-    `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span>${label}</button>`;
+    `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-label="${label}" title="${label}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span></button>`;
   return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() || S.xem ? '' : b('tep', 'clip', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
 }
 
@@ -294,16 +270,23 @@ function scanIn(at: number): string {
   return `Quét lại sau ${left >= 60000 ? `${Math.ceil(left / 60000)} phút` : `${Math.ceil(left / 1000)} giây`}`;
 }
 
-/** nút ghi thao tác ở hàng dưới (bộ ghi của máy điền; đang ghi thì trang hiện thêm dải Ghi chú / Dừng & xuất file) */
-function recBtn(l: Live): string {
-  return l.rec
-    ? `<button class="btn rec on" data-a="rec">${ic('stop')}Dừng ghi</button>`
-    : `<button class="btn rec" data-a="rec">${ic('rec')}Ghi</button>`;
+/** nút của thanh việc chỉ có biểu tượng (người dùng 05/12); tên nút nằm ở aria-label / title */
+const iconBtn = (a: string, icon: string, label: string, cls = '', off = false): string =>
+  `<button class="icon-btn ${cls}" data-a="${a}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${ic(icon)}</button>`;
+/** Tự động · Chạy / Dừng · Ghi thao tác (bộ ghi của máy điền; đang ghi thì trang hiện thêm dải Ghi chú / Dừng & xuất file).
+ *  Nằm cùng hàng với thanh thẻ nên màn nào cũng bấm được. */
+function actHtml(): string {
+  const l = S.live;
+  if (!l || S.xem) return '';
+  const run = l.running ? iconBtn('stop', 'stop', 'Dừng', 'stop') : iconBtn('run', 'play', 'Chạy', 'pri', !isLd() && !S.data.length);
+  const rec = l.rec ? iconBtn('rec', 'stop', 'Dừng ghi', 'rec on') : iconBtn('rec', 'rec', 'Ghi thao tác', 'rec');
+  return `<button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}" aria-label="Tự động" title="Tự động"><i></i><span>Tự động</span></button>${run}${rec}`;
 }
+const OFF = `<div class="log"><span>Chưa mở VBDLIS</span></div>`;
 
 function ldFootHtml(): string {
   const l = S.live;
-  if (!l) return '';
+  if (!l) return OFF;
   const v = ldv();
   const st = l.status;
   let text = st && st.text ? plain(st.text).replace(/^Lãnh đạo:\s*/i, '') : '';
@@ -311,25 +294,21 @@ function ldFootHtml(): string {
   if (v && v.idle && !l.running && v.scanAt && l.auto) text = scanIn(v.scanAt);
   const bad = !!(st && st.bad) || !!(v && v.ask);
   const log = S.view === 'hoso' && text ? `<button class="log${bad ? ' bad' : ''}" data-a="log"><time>${hm(l.at)}</time><span>${esc(text)}</span></button>` : '';
-  const run = l.running ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>` : `<button class="btn${v && v.ask ? ' pri' : ''}" data-a="run">${ic('play')}Chạy</button>`;
-  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}${recBtn(l)}</div>`;
+  return log;
 }
 
 function footHtml(): string {
   if (S.xem && (S.view === 'hoso' || S.view === 'ds'))
-    return `<div class="tools"><button class="btn" data-a="xemThoat">${ic('left')}Thoát</button><button class="btn" data-a="exportP">${ic('dl')}Tiến độ</button><button class="btn" data-a="report">${ic('doc')}Báo cáo</button></div>`;
+    return `<div class="log"><span>${esc(S.xem.ten)}</span></div><div class="tools"><button class="btn" data-a="xemThoat">${ic('left')}Thoát</button><button class="btn" data-a="exportP">${ic('dl')}Tiến độ</button><button class="btn" data-a="report">${ic('doc')}Báo cáo</button></div>`;
   if (isLd() && (S.view === 'hoso' || S.view === 'ds')) return ldFootHtml();
   if (S.view === 'ds')
     return `<div class="tools"><button class="btn" data-a="import">${ic('up')}Nạp Excel</button><button class="btn" data-a="exportP"${S.data.length ? '' : ' disabled'}>${ic('dl')}Tiến độ</button><button class="btn" data-a="report"${S.data.length ? '' : ' disabled'}>${ic('doc')}Báo cáo</button></div>`;
   if (S.view !== 'hoso') return '';
   const l = S.live;
-  if (!l) return '';
+  if (!l) return OFF;
   const st = l.status;
   const log = st && st.text ? `<button class="log${st.bad ? ' bad' : ''}" data-a="log"><time>${hm(l.at)}</time><span>${esc(plain(st.text))}</span></button>` : '';
-  const run = l.running
-    ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>`
-    : `<button class="btn" data-a="run"${S.data.length ? '' : ' disabled'}>${ic('play')}Chạy</button>`;
-  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}${recBtn(l)}</div>`;
+  return log;
 }
 
 // ---------- vẽ: Hồ sơ ----------
@@ -423,7 +402,7 @@ function hosoHtml(): string {
   const busy = !!l && l.running && followsEngine(id);
 
   const sp = speedOf(S.data, S.stage, S.time);
-  const batch = `<div class="card batch"><div class="row"><span class="t">Xong</span><b>${nDone}</b><span class="t" style="flex:none">/ ${total}</span></div><div class="bar"><i style="width:${total ? (nDone / total) * 100 : 0}%"></i></div>${sp.avg != null ? `<div class="row spd"><span class="t">${fmtDur(sp.avg)} / hồ sơ</span>${sp.left ? `<span class="t r">còn ${fmtDur(sp.left)}</span>` : ''}</div>` : ''}</div>`;
+  const batch = `<div class="batch"><div class="row"><b>${nDone}</b><span class="of">/ ${total}</span>${sp.avg != null ? `<span class="spd">${fmtDur(sp.avg)} / hồ sơ${sp.left ? ` · còn ${fmtDur(sp.left)}` : ''}</span>` : ''}</div><div class="bar"><i style="width:${total ? (nDone / total) * 100 : 0}%"></i></div></div>`;
 
   const tms = stepMs(S.time[id!]);
   const steps = `<ol class="steps">${vm.steps
@@ -538,7 +517,7 @@ function tepHtml(): string {
         .join('')}</div>`
     : '';
   const clear = S.scanQ.length ? `<div class="tools"><button class="btn" data-a="clearFiles">${ic('trash')}Xóa hàng chờ</button></div>` : '';
-  return `<button class="drop" id="drop" data-a="pickDir">${ic('up')}<b>${S.busy ? esc(S.busy) : 'Thả thư mục PDF'}</b></button>${rows ? `<div class="card list">${rows}</div>` : ''}${orphan}${clear}`;
+  return `<button class="drop" id="drop" data-a="pickDir">${ic('up')}<b>${S.busy ? esc(S.busy) : 'Thả thư mục PDF'}</b>${S.scanQ.length && !S.busy ? `<span>${S.scanQ.length} tệp · ${mb(S.scanQ.reduce((a, x) => a + (x.size || 0), 0))}</span>` : ''}</button>${rows ? `<div class="card list">${rows}</div>` : ''}${orphan}${clear}`;
 }
 
 // ---------- vẽ: Cài đặt ----------
@@ -550,13 +529,14 @@ function caidatHtml(): string {
     `<div class="set${items.length > 3 ? ' wide' : ''}"><span class="lb">${label}</span><span class="seg">${items.map(([v, t]) => `<button data-a="seg" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
   const row = (a: string, label: string, val = '') => `<button class="set" data-a="${a}"><span class="lb">${label}</span>${val ? `<span class="val">${esc(val)}</span>` : ''}<span class="chev">${ic('right')}</span></button>`;
 
-  const acc = `<div class="card grp"><h3>Tài khoản nhận</h3>${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div>`;
+  const acc = `<section class="grp"><h3>Tài khoản nhận</h3><div class="card rows">${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div></section>`;
   const auto = isLd()
-    ? `<div class="card grp"><h3>Tự động</h3>${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div>`
-    : `<div class="card grp"><h3>Tự động</h3>${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div>`;
-  const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div>`;
-  const about = `<div class="card grp"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
-  return acc + auto + data + about;
+    ? `<section class="grp"><h3>Tự động</h3><div class="card rows">${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div></section>`
+    : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
+  const data = `<section class="grp"><h3>Dữ liệu</h3><div class="card rows">${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div></section>`;
+  const about = `<div class="card rows"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
+  const role = `<div class="seg role"><button data-a="role" data-v="cv" class="${isLd() ? '' : 'on'}">Chuyên viên</button><button data-a="role" data-v="ld" class="${isLd() ? 'on' : ''}">Lãnh đạo</button></div>`;
+  return role + acc + auto + data + about;
 }
 
 // ---------- hộp hỏi ----------
@@ -585,14 +565,14 @@ function render() {
       if (Date.now() - pe.at < 15000) toast('VBDLIS báo lỗi trang · đã tự đóng');
     }
     if ((isLd() || S.xem) && S.view === 'tep') S.view = 'hoso'; // Lãnh đạo / xem đợt cũ không có màn Tệp
-    patch($('top'), topHtml());
     patch($('nav'), navHtml());
     patch($('foot'), footHtml());
+    patch($('act'), actHtml());
     const body = $('body');
     if (body.dataset.view !== S.view) {
       body.dataset.view = S.view;
       cache.delete(body);
-      body.scrollTop = 0;
+      $('scroll').scrollTop = 0;
     }
     const lv = S.view === 'ds' ? ldv() : null;
     if (S.view === 'ds' && isLd() && !lv) patch(body, `<div class="empty">${ic('list')}</div>`);
