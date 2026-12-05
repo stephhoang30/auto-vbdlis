@@ -241,7 +241,7 @@ function navHtml(): string {
   const need = l && (l.need || l.captcha || (v ? v.ask : isLd() ? 0 : l.holds.length)) ? 1 : 0;
   const b = (v: View, icon: string, label: string, badge = 0) =>
     `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}" aria-label="${label}" title="${label}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span></button>`;
-  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() || S.xem ? '' : b('tep', 'clip', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
+  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() || S.xem ? '' : b('tep', 'folder', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
 }
 
 function linesHtml(lines: LiveLine[]): string {
