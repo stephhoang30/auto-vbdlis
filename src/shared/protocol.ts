@@ -92,6 +92,8 @@ export interface Live {
   captcha?: { at: number; resume: boolean } | null;
   /** hộp báo lỗi script của VBDLIS gần nhất mà tiện ích đã không cho hiện (n = số lần từ lúc trang tải) */
   pageErr?: { at: number; text: string; n: number } | null;
+  /** tab mang kho cookie riêng (đã ghim tài khoản) – nằm ở cửa sổ thường nhưng dùng tùy chọn của cửa sổ ẩn danh */
+  ghim?: boolean;
   scanN: number;
   /** đang ghi thao tác (bộ ghi recorder.js) */
   rec?: boolean;

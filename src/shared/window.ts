@@ -5,7 +5,9 @@
 // máy điền chạy (vừa tải lại tiện ích, tab chưa ⌘R) → bảng ẩn danh hiện và GHI tùy chọn của cửa sổ thường: đổi Lãnh đạo bên này
 // thì bên kia cũng thành Lãnh đạo (và Tự động bên kia tắt).
 /** Bảng bên có đang ở cửa sổ ẩn danh không: theo cửa sổ chứa bảng; chưa biết cửa sổ thì theo tab máy điền; cuối cùng theo ngữ cảnh trang. */
-export function panelIncog(winIncog: boolean | null, liveIncog: boolean | null, ctxIncog: boolean): boolean {
+// Tab đã ghim tài khoản (kho cookie riêng) nằm ở cửa sổ thường nhưng là tab Lãnh đạo: bảng đang theo tab đó thì dùng `tbOptsAn`.
+export function panelIncog(winIncog: boolean | null, liveIncog: boolean | null, ctxIncog: boolean, liveGhim = false): boolean {
+  if (liveGhim) return true;
   if (winIncog != null) return winIncog;
   if (liveIncog != null) return liveIncog;
   return ctxIncog;

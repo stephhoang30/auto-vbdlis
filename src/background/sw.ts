@@ -4,6 +4,8 @@
 // - Bấm biểu tượng tiện ích → mở bảng bên.
 // Phần định tuyến `vbdlis-ln-*` giữ đúng hành vi của background.js bản 1.0.3.
 
+import { boGhim, ghim, initGhim, isGhim, moLaiGhim } from './ghim';
+
 declare function importScripts(...urls: string[]): void;
 declare const vbdlisPageSetter: (...a: any[]) => any;
 declare const vbdlisFireSelect2: (...a: any[]) => any;
@@ -13,6 +15,8 @@ importScripts('page-setter.js'); // vbdlisPageSetter, vbdlisFireSelect2, vbdlisA
 
 const VBDLIS = /^https:\/\/bgi\.mplis\.gov\.vn\//i;
 const liveKey = (tabId: number) => `live:${tabId}`;
+
+initGhim(); // ghim tài khoản vào tab (kho cookie riêng theo tab)
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -169,7 +173,9 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       if (tabId == null) return { ok: false };
       const key = liveKey(tabId);
       const prev = (await chrome.storage.session.get(key))[key] as { captcha?: unknown } | undefined;
-      await chrome.storage.session.set({ [key]: { ...msg.live, tabId, windowId: tab.windowId, incog: !!tab.incognito } });
+      // tab đã ghim tài khoản: coi như cửa sổ ẩn danh (tùy chọn riêng tbOptsAn) dù nằm ở cửa sổ thường
+      const g = await isGhim(tabId);
+      await chrome.storage.session.set({ [key]: { ...msg.live, tabId, windowId: tab.windowId, incog: !!tab.incognito || g, ghim: g } });
       const cap = msg.live && msg.live.captcha;
       if (cap && cap.resume && !(prev && prev.captcha)) capNotify(tabId, true);
       else if (!cap && prev && prev.captcha) capNotify(tabId, false);
@@ -179,10 +185,10 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
     case 'vbdlis-ln-shown':
       return { ok: true }; // bản mới không có ẩn/hiện bảng trong trang
     case 'vbdlis-ln-whoami':
-      return { ok: true, tabId, incognito: !!(tab && tab.incognito) };
+      return { ok: true, tabId, incognito: !!(tab && tab.incognito) || (await isGhim(tabId)) };
     case 'vbdlis-ln-claim': {
       // bật Tự động ở tab này → chỉ tab này tự chạy (cửa sổ ẩn danh giữ tab riêng)
-      await chrome.storage.local.set({ [tab && tab.incognito ? 'tbAutoTabAn' : 'tbAutoTab']: tabId });
+      await chrome.storage.local.set({ [(tab && tab.incognito) || (await isGhim(tabId)) ? 'tbAutoTabAn' : 'tbAutoTab']: tabId });
       return { ok: true, tabId };
     }
     case 'vbdlis-ln-beep':
@@ -228,6 +234,14 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       });
       return { ok: true, result: r && r.result };
     }
+    // ----- bảng bên: ghim tài khoản vào tab -----
+    case 'vdn-ghim': {
+      if (tab) return { ok: false, error: 'Lệnh không hợp lệ' }; // chỉ nhận từ trang của tiện ích, không nhận từ trang web
+      if (msg.act === 'ghim') return ghim(Number(msg.tabId));
+      if (msg.act === 'bo') return boGhim();
+      if (msg.act === 'mo') return moLaiGhim();
+      return { ok: false, error: 'Lệnh không hợp lệ' };
+    }
     default:
       return { ok: false, error: 'Lệnh không hợp lệ' };
   }
@@ -236,7 +250,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return;
   if (msg.type === 'vbdlis-ln-offscreen-beep') return; // của trang ẩn
-  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live') return;
+  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live' && msg.type !== 'vdn-ghim') return;
   handle(msg, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: friendlyError(e) }));
   return true; // trả lời bất đồng bộ
 });

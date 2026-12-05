@@ -45,6 +45,16 @@ export const patches = [
     apply: (src) => replaceExact(src, '    applyBox(r.tbBox);\n', '    applyBox(null);\n', 1, 'khong-gan-canh'),
   },
   {
+    name: 'ghim-vai-tro',
+    // Tab đã ghim tài khoản (kho cookie riêng, xem src/shared/ghim.ts) nằm ở cửa sổ thường nhưng phải dùng tùy chọn + tab Tự động
+    // của cửa sổ ẩn danh (tbOptsAn, tbAutoTabAn). Bản cũ chỉ hỏi bộ chạy nền khi trang không có cờ inIncognitoContext;
+    // nay luôn hỏi, bộ chạy nền trả "ẩn danh" cho cả tab đã ghim.
+    apply(src) {
+      src = replaceExact(src, "    if (!(chrome.extension && 'inIncognitoContext' in chrome.extension)) {\n", '    {\n', 1, 'ghim-vai-tro/hoi');
+      return replaceExact(src, '        INCOG = !!(w0 && w0.incognito);\n', '        INCOG = INCOG || !!(w0 && w0.incognito);\n', 1, 'ghim-vai-tro/co');
+    },
+  },
+  {
     name: 'hop-hoi',
     // confirm()/prompt() của trình duyệt chặn cả trang → câu trả lời do bảng bên đưa sang (xem bridge.js).
     apply(src) {
