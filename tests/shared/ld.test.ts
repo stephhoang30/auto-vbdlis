@@ -53,7 +53,7 @@ describe('Lãnh đạo: số liệu, thẻ, hàng chờ', () => {
       ['KH2959.07444.3.3', 'Chờ'],
       ['KH2959.07444.2.2', 'Bỏ qua'],
       ['KH2959.07444.171.80-171.81', '✓ @5'],
-      ['KH2959.07444.1.1', `✓ @${2 * 24 * 60}`],
+      ['KH2959.07444.1.1', '✓ 03/12'], // duyệt hôm trước: ghi ngày
     ]);
     expect(v.queueN).toBe(3);
     expect(v.queue[0].msg).toBe('Không thấy bước 4');
@@ -91,5 +91,46 @@ describe('Lãnh đạo: số liệu, thẻ, hàng chờ', () => {
     expect(v.rows.filter((r) => ldMatch(r, 'cuong')).map((r) => r.tb)).toEqual(['2']);
     expect(v.rows.filter((r) => ldMatch(r, '171.81')).map((r) => r.tb)).toEqual(['3']);
     expect(v.rows.filter((r) => ldMatch(r, '')).length).toBe(6);
+  });
+});
+
+describe('Lãnh đạo: danh sách đủ cả đợt theo tiến độ chung (05/12)', () => {
+  const d2: Tb[] = [
+    ...data,
+    { tb: '4', soBienNhan: 'KH2959.07444.140.1', nguoiNop: { hoTen: 'Trần Văn Bốn' }, chu: [{ hoTen: 'Trần Văn Bốn' }], thua: [{ soTo: '140', soThua: '1' }] },
+    { tb: '5', soBienNhan: 'KH2959.07444.140.2', nguoiNop: { hoTen: 'Đỗ Thị Năm' }, chu: [{ hoTen: 'Đỗ Thị Năm' }], thua: [{ soTo: '140', soThua: '2' }, { soTo: '140', soThua: '3' }] },
+    { tb: '6', soBienNhan: 'KH2959.07444.140.4', nguoiNop: { hoTen: 'Vũ Văn Sáu' }, chu: [{ hoTen: 'Vũ Văn Sáu' }], thua: [{ soTo: '140', soThua: '4' }] },
+    { tb: '7', soBienNhan: 'KH2959.07444.140.5', nguoiNop: { hoTen: 'Hà Thị Bảy' }, chu: [{ hoTen: 'Hà Thị Bảy' }], thua: [{ soTo: '140', soThua: '5' }] },
+  ];
+  const stage = {
+    '1': { ld: min(40) }, // máy lãnh đạo đã thấy (dòng sống) → không thêm dòng
+    '3': { xong: NOW - 86400000, xongBy: 'suy' }, // xong từ hôm qua, chỉ có dấu suy ra
+    '4': { ld: min(20), kd: min(10) }, // LĐ ký hôm nay
+    '5': { ld: min(15) }, // đã chuyển LĐ, chưa ký
+    '6': { ld: min(15), hoan: { at: min(5), lyDo: 'Lỗi: x' } }, // tạm hoãn trước khi ký → không có dòng
+    '7': { tn: min(60) }, // chưa tới lãnh đạo
+  };
+
+  it('thêm TB đã duyệt / chờ ký mà máy lãnh đạo chưa thấy, kèm tên và số thửa', () => {
+    const v = ldView(live({ items: [it0({ key: 'KH2959.07444.163.324' })] }), d2, NOW, clock, stage);
+    const by = Object.fromEntries(v.rows.map((r) => [r.tb, r]));
+    expect(Object.keys(by).sort()).toEqual(['1', '3', '4', '5']);
+    expect(by['1'].tu).toBeUndefined();
+    expect(by['4']).toMatchObject({ kind: 'ok', tag: '✓ @10', who: 'Trần Văn Bốn', tu: true });
+    expect(by['3']).toMatchObject({ kind: 'ok', tag: '✓ 04/12', sub: '171.80 · 2 thửa' });
+    expect(by['5']).toMatchObject({ kind: 'cho', sub: '140.2 · 2 thửa' });
+  });
+
+  it('màn Hồ sơ không đổi: chờ / hàng chờ / hết việc chỉ theo hồ sơ máy lãnh đạo thấy; đã duyệt hôm nay tính cả tiến độ', () => {
+    const v = ldView(live({ items: [] }), d2, NOW, clock, stage);
+    expect(v.cho).toBe(0);
+    expect(v.queue.length).toBe(0);
+    expect(v.idle).toBe(true);
+    expect(v.ok).toBe(1); // TB 4 ký hôm nay; TB 3 xong hôm qua
+    expect(v.rows.filter((r) => ldInFilter(r, 'cho')).map((r) => r.tb).sort()).toEqual(['1', '5']); // máy chưa thấy TB 1 → lấy theo tiến độ
+  });
+
+  it('không truyền tiến độ → như cũ', () => {
+    expect(ldView(live({ items: [] }), d2, NOW, clock).rows.length).toBe(0);
   });
 });

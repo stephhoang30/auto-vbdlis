@@ -2,7 +2,8 @@
 // Thuần (không DOM, không chrome.*) để kiểm thử.
 import { khPairs, tbPairs, whoOf } from '../data';
 import type { LdItem, LdLive } from './protocol';
-import type { Tb } from './types';
+import { stepsDone } from './steps';
+import type { StageRec, Tb } from './types';
 
 export const LD_STEPS = ['Mở', 'Ký duyệt', 'Chuyển tiếp', 'Chọn người', 'Kiểm tra'] as const;
 const PHASE_AT: Record<string, number> = { open: 0, qt: 1, ct: 2, ch: 3, kt: 4 };
@@ -23,6 +24,8 @@ export interface LdRow {
   cur: boolean;
   /** để tìm: TB, tên, số biên nhận, tờ.thửa (đã bỏ dấu) */
   hay: string;
+  /** dòng lấy từ tiến độ chung (máy lãnh đạo chưa thấy hồ sơ này trong phiên): chỉ hiện ở Danh sách */
+  tu?: boolean;
 }
 
 export interface LdStep {
@@ -101,8 +104,13 @@ function kindOf(x: LdItem): LdKind {
   return 'cho';
 }
 
-function tagOf(x: LdItem, kind: LdKind, max: number, clock: (ts: number) => string): string {
-  if (kind === 'ok') return x.okAt ? `✓ ${clock(x.okAt)}` : '✓';
+const ddmm = (ts: number): string => {
+  const d = new Date(ts);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+};
+
+function tagOf(x: LdItem, kind: LdKind, max: number, clock: (ts: number) => string, now: number): string {
+  if (kind === 'ok') return x.okAt ? `✓ ${sameDay(x.okAt, now) ? clock(x.okAt) : ddmm(x.okAt)}` : '✓';
   if (kind === 'wait') return 'Chờ bạn';
   if (kind === 'lam') return 'Đang làm';
   if (kind === 'loi') return x.st === 'bo' ? 'Bỏ qua' : `Lỗi ${Math.min(x.n || 1, max)}/${max}`;
@@ -112,13 +120,39 @@ function tagOf(x: LdItem, kind: LdKind, max: number, clock: (ts: number) => stri
 // thứ tự trong danh sách: đang làm, chờ bạn, đang chuyển, lỗi, chờ, bỏ qua, đã duyệt (mới trước)
 const RANK = (r: LdRow, x: LdItem): number => (r.cur ? 0 : r.kind === 'wait' ? 1 : r.kind === 'lam' ? 2 : r.kind === 'loi' ? (x.st === 'bo' ? 5 : 3) : r.kind === 'cho' ? 4 : 6);
 
-export function ldView(v: LdLive | null | undefined, data: Tb[], now = Date.now(), clock: (ts: number) => string = hhmm): LdView {
+/**
+ * TB của đợt mà máy lãnh đạo chưa thấy trong phiên (người dùng 05/12: danh sách lãnh đạo phải đủ cả đợt) → lấy theo tiến độ chung:
+ * đã qua bước Duyệt → đã duyệt (giờ LĐ ký, không có thì mốc sau đó); đã chuyển LĐ mà chưa duyệt, không tạm hoãn → chờ ký.
+ * TB chưa tới lãnh đạo / đang tạm hoãn trước bước Duyệt thì không có dòng.
+ */
+export function ldFromStage(data: Tb[], stage: Record<string, StageRec>, seen: Set<string>): LdItem[] {
+  const out: LdItem[] = [];
+  for (const t of data) {
+    const id = String(t.tb);
+    const s = stage[id];
+    if (!s || seen.has(id)) continue;
+    const d = stepsDone(s);
+    const so = String(t.soBienNhan || '');
+    const base = { key: 'tb:' + id, so, at: 0, okAt: 0, fwdAt: 0, n: 0, retryAt: 0, msg: '', wait: false };
+    if (d[2]) out.push({ ...base, st: 'ok', okAt: Number(s.kd || s.kq || s.trk || s.tra || s.xong || s.ld) || 0 });
+    else if (d[1] && !s.hoan) out.push({ ...base, st: 'cho', at: Number(s.ld) || 0 });
+  }
+  return out;
+}
+
+export function ldView(
+  v: LdLive | null | undefined,
+  data: Tb[],
+  now = Date.now(),
+  clock: (ts: number) => string = hhmm,
+  stage?: Record<string, StageRec> | null
+): LdView {
   const max = (v && v.max) || 3;
   const items = (v && v.items) || [];
   const curKey = v ? (v.cur && v.cur.key) || (v.tt && v.tt.key) || '' : '';
 
-  const built = items.map((x) => {
-    const t = tbOfSo(x.so || x.key, data);
+  const mkRow = (x: LdItem, tu: boolean) => {
+    const t = tu ? data.find((y) => 'tb:' + y.tb === x.key) || null : tbOfSo(x.so || x.key, data);
     const n = t ? (t.thua || []).length : 0;
     const who = t ? whoOf(t) : '';
     let kind = kindOf(x);
@@ -131,13 +165,17 @@ export function ldView(v: LdLive | null | undefined, data: Tb[], now = Date.now(
       who,
       sub: [firstPair(x.so || x.key), n ? `${n} thửa` : ''].filter(Boolean).join(' · '),
       kind,
-      tag: tagOf(x, kind, max, clock),
+      tag: tagOf(x, kind, max, clock, now),
       msg: kind === 'loi' ? x.msg : '',
       cur,
       hay: fold([t ? t.tb : '', who, x.so, ...(khPairs(x.so) || []).map((p) => p.replace('|', '.'))].join(' ')),
     };
+    if (tu) row.tu = true;
     return { row, x };
-  });
+  };
+  const live = items.map((x) => mkRow(x, false));
+  const seen = new Set(live.map((b) => b.row.tb).filter((id): id is string => !!id));
+  const built = [...live, ...(stage ? ldFromStage(data, stage, seen).map((x) => mkRow(x, true)) : [])];
   built.sort((a, b) => {
     const d = RANK(a.row, a.x) - RANK(b.row, b.x);
     if (d) return d;
@@ -146,10 +184,12 @@ export function ldView(v: LdLive | null | undefined, data: Tb[], now = Date.now(
     return (b.x.at || 0) - (a.x.at || 0);
   });
   const rows = built.map((b) => b.row);
+  // màn Hồ sơ (chờ, lỗi, hàng chờ, hết việc) chỉ theo hồ sơ máy lãnh đạo thấy; dòng lấy từ tiến độ chỉ thêm vào Danh sách và số đã duyệt
+  const rowsLive = rows.filter((r) => !r.tu);
 
   const ok = built.filter((b) => b.row.kind === 'ok' && sameDay(b.x.okAt, now)).length;
-  const loi = rows.filter((r) => r.kind === 'loi').length;
-  const cho = rows.filter((r) => r.kind === 'cho' || r.kind === 'lam' || r.kind === 'wait').length;
+  const loi = rowsLive.filter((r) => r.kind === 'loi').length;
+  const cho = rowsLive.filter((r) => r.kind === 'cho' || r.kind === 'lam' || r.kind === 'wait').length;
   const all = ok + cho + loi;
 
   // hồ sơ đang làm: theo máy điền; đang chờ bạn bấm Thực thi mà máy đã thôi giữ hồ sơ → vẫn hiện hồ sơ đó
@@ -173,9 +213,9 @@ export function ldView(v: LdLive | null | undefined, data: Tb[], now = Date.now(
     };
   }
 
-  const pending = rows.filter((r) => !r.cur && r.kind !== 'ok');
-  const recent = rows.filter((r) => r.kind === 'ok').slice(0, 3);
-  const idle = !cur && !rows.some((r) => r.kind === 'cho' || r.kind === 'lam' || r.kind === 'wait');
+  const pending = rowsLive.filter((r) => !r.cur && r.kind !== 'ok');
+  const recent = rowsLive.filter((r) => r.kind === 'ok').slice(0, 3);
+  const idle = !cur && !rowsLive.some((r) => r.kind === 'cho' || r.kind === 'lam' || r.kind === 'wait');
   return {
     ok,
     cho,

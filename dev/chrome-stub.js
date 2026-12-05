@@ -28,6 +28,9 @@
     949: { tn: t(30), cv: t(29), don: t(20), htClick: t(19), ld: t(18) },
     950: { tn: t(50), cv: t(49), don: t(45), htClick: t(44), ld: t(43), kq: t(15) },
     951: { tn: t(12), lech: 2 },
+    // máy lãnh đạo chưa thấy trong phiên: danh sách lãnh đạo lấy theo tiến độ chung (952 đã duyệt hôm qua, 953 chờ ký)
+    952: full(1500),
+    953: { tn: t(70), cv: t(69), don: t(60), htClick: t(59), ld: t(58) },
   };
   const done = { '948|chu0': true, '948|chu1': true };
   const q = [];

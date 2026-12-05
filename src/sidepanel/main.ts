@@ -1,11 +1,15 @@
 // Bảng bên (Side Panel): xem máy điền đang ở bước nào, điều khiển, nạp / xuất dữ liệu.
 // Máy điền chạy trong trang VBDLIS (không cần mở bảng này); bảng đọc chrome.storage và gửi lệnh `vdn-cmd`.
 import {
+  DOT_DS,
   SCANF,
   baoCaoCount,
+  batDauDotMoi,
   baoCaoFile,
   buildBackup,
   bytesToB64,
+  dotKey,
+  dsDot,
   exportDataCsv,
   importFiles,
   intakeScanFiles,
@@ -22,9 +26,12 @@ import {
   scanFileValue,
   scanPick,
   tbPairs,
+  tenDotGoiY,
+  tomTatDot,
   validScanQ,
   whoOf,
 } from '../data';
+import type { DotMeta, DotSnap } from '../data';
 import type { Cmd, CmdReply, Live, LiveAsk, LiveLine } from '../shared/protocol';
 import { liveKey } from '../shared/protocol';
 import { ldInFilter, ldMatch, ldView } from '../shared/ld';
@@ -77,6 +84,10 @@ const S = {
   sheet: null as Sheet | null,
   busy: '',
   pending: null as { cmd: Cmd; t0: number; answers: boolean[] } | null,
+  dots: [] as DotMeta[],
+  /** đang xem đợt cũ (chỉ xem, máy không chạy); `that` giữ đợt đang làm (storage đổi trong lúc xem thì ghi vào đây) */
+  xem: null as DotMeta | null,
+  that: null as null | { data: Tb[]; stage: Record<string, StageRec>; done: Record<string, unknown>; time: TimeMap; err: Record<string, { at: number; text: string }> },
 };
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -116,7 +127,7 @@ function patch(el: Element | null, html: string) {
 const incog = (): boolean => panelIncog(S.winIncog, S.live ? !!S.live.incog : null, !!(chrome.extension && chrome.extension.inIncognitoContext));
 const kOpts = (): 'tbOpts' | 'tbOptsAn' => (incog() ? 'tbOptsAn' : 'tbOpts');
 const opts = (): Opts => (incog() ? S.optsAn : S.optsN);
-const isLd = (): boolean => opts().vaiTro === 'ld';
+const isLd = (): boolean => !S.xem && opts().vaiTro === 'ld';
 const on = (k: keyof Opts, def: boolean): boolean => (def ? opts()[k] !== false : opts()[k] === true);
 
 function pickLive() {
@@ -139,12 +150,14 @@ const followsEngine = (id: string | null): boolean => !!S.live && id != null && 
 /** dòng của máy điền cần người dùng: báo lỗi / cảnh báo / có nút */
 const askLines = (l: Live | null): LiveLine[] => (l ? [...l.evt, ...l.result].filter((x) => (x.acts && x.acts.length) || x.cls === 'bad' || x.cls === 'warn') : []);
 // vai trò Lãnh đạo: số liệu / thẻ / danh sách từ dấu hồ sơ của máy điền (tính lại khi trạng thái hay dữ liệu đổi, ít nhất mỗi 30 giây)
-let ldMemo: { live: Live; data: Tb[]; t: number; v: LdView } | null = null;
+// danh sách đủ cả đợt: TB máy lãnh đạo chưa thấy trong phiên thì lấy theo tiến độ chung (người dùng 05/12)
+let ldMemo: { live: Live; data: Tb[]; stage: Record<string, StageRec>; t: number; v: LdView } | null = null;
 function ldv(): LdView | null {
   const l = S.live;
   if (!l || !l.ldv || !isLd()) return null;
   const t = Math.floor(Date.now() / 30000);
-  if (!ldMemo || ldMemo.live !== l || ldMemo.data !== S.data || ldMemo.t !== t) ldMemo = { live: l, data: S.data, t, v: ldView(l.ldv, S.data) };
+  if (!ldMemo || ldMemo.live !== l || ldMemo.data !== S.data || ldMemo.stage !== S.stage || ldMemo.t !== t)
+    ldMemo = { live: l, data: S.data, stage: S.stage, t, v: ldView(l.ldv, S.data, Date.now(), undefined, S.stage) };
   return ldMemo.v;
 }
 
@@ -235,6 +248,7 @@ function pillHtml(): string {
 }
 
 function topHtml(): string {
+  if (S.xem && S.view !== 'caidat') return `<span class="name">${esc(S.xem.ten)}</span><span class="pill idle">Đợt cũ</span>`;
   if (S.view === 'caidat')
     return `<span class="name">Cài đặt</span><span class="seg"><button data-a="role" data-v="cv" class="${isLd() ? '' : 'on'}">Chuyên viên</button><button data-a="role" data-v="ld" class="${isLd() ? 'on' : ''}">Lãnh đạo</button></span>`;
   if (S.view === 'tep') {
@@ -251,7 +265,7 @@ function navHtml(): string {
   const need = l && (l.need || l.captcha || (v ? v.ask : isLd() ? 0 : l.holds.length)) ? 1 : 0;
   const b = (v: View, icon: string, label: string, badge = 0) =>
     `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span>${label}</button>`;
-  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() ? '' : b('tep', 'clip', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
+  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() || S.xem ? '' : b('tep', 'clip', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
 }
 
 function linesHtml(lines: LiveLine[]): string {
@@ -302,6 +316,8 @@ function ldFootHtml(): string {
 }
 
 function footHtml(): string {
+  if (S.xem && (S.view === 'hoso' || S.view === 'ds'))
+    return `<div class="tools"><button class="btn" data-a="xemThoat">${ic('left')}Thoát</button><button class="btn" data-a="exportP">${ic('dl')}Tiến độ</button><button class="btn" data-a="report">${ic('doc')}Báo cáo</button></div>`;
   if (isLd() && (S.view === 'hoso' || S.view === 'ds')) return ldFootHtml();
   if (S.view === 'ds')
     return `<div class="tools"><button class="btn" data-a="import">${ic('up')}Nạp Excel</button><button class="btn" data-a="exportP"${S.data.length ? '' : ' disabled'}>${ic('dl')}Tiến độ</button><button class="btn" data-a="report"${S.data.length ? '' : ' disabled'}>${ic('doc')}Báo cáo</button></div>`;
@@ -538,7 +554,7 @@ function caidatHtml(): string {
   const auto = isLd()
     ? `<div class="card grp"><h3>Tự động</h3>${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('amBao', 'Tiếng báo', true)}</div>`
     : `<div class="card grp"><h3>Tự động</h3>${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div>`;
-  const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('clearData', 'Xóa dữ liệu')}</div>`;
+  const data = `<div class="card grp"><h3>Dữ liệu</h3>${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div>`;
   const about = `<div class="card grp"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div></div>`;
   return acc + auto + data + about;
 }
@@ -559,6 +575,7 @@ function render() {
   raf = requestAnimationFrame(() => {
     raf = 0;
     pickLive();
+    if (S.xem) S.live = null; // xem đợt cũ: không theo máy điền, không gửi lệnh
     if (S.pin != null && S.live && String(S.live.cur) !== String(S.pinCur)) S.pin = null; // máy điền sang TB khác → xem theo máy
     checkAsks();
     // trang VBDLIS vừa báo lỗi script (hộp “Nội dung lỗi” – tiện ích đã không cho hiện, máy điền chạy tiếp)
@@ -567,7 +584,7 @@ function render() {
       S.pageErrAt = pe.at;
       if (Date.now() - pe.at < 15000) toast('VBDLIS báo lỗi trang · đã tự đóng');
     }
-    if (isLd() && S.view === 'tep') S.view = 'hoso'; // Lãnh đạo không có màn Tệp
+    if ((isLd() || S.xem) && S.view === 'tep') S.view = 'hoso'; // Lãnh đạo / xem đợt cũ không có màn Tệp
     patch($('top'), topHtml());
     patch($('nav'), navHtml());
     patch($('foot'), footHtml());
@@ -737,6 +754,109 @@ function reportSheet() {
   S.sheet = { title: 'Báo cáo bàn giao', input: { value: '', type: 'date', label: 'Ngày thông báo' }, col: true, btns };
 }
 
+// ---------- đợt (người dùng 05/12: đợt mới làm sạch, đợt cũ vẫn mở xem lại được) ----------
+function newDotSheet() {
+  if (!S.data.length) return toast('Chưa có dữ liệu', true);
+  if (S.live && S.live.running) return toast('Đang chạy', true);
+  const t = tomTatDot(S.data, S.stage);
+  const n = t.chuaXong.length;
+  const btns: Sheet['btns'] = [];
+  if (n) btns.push({ label: `Lưu, giữ ${n} TB chưa xong`, pri: true, run: (ten) => doNewDot(ten, true) });
+  btns.push({ label: 'Lưu, làm sạch hết', pri: !n, bad: !!n, run: (ten) => doNewDot(ten, false) }, { label: 'Hủy' });
+  S.sheet = {
+    title: 'Đợt mới',
+    kv: [
+      ['Đợt đang làm', `${t.soTB} TB · ${t.soThua.toLocaleString('vi-VN')} thửa`],
+      ['Xong', String(t.xong)],
+      ['Chưa xong', String(n)],
+    ],
+    input: { value: tenDotGoiY(S.stage), label: 'Tên đợt cũ' },
+    col: true,
+    btns,
+  };
+}
+
+async function doNewDot(ten: string, giu: boolean) {
+  if (S.live && S.live.running) return toast('Đang chạy', true);
+  const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbDeleted', 'vdnErr', 'vdnTime', DOT_DS]);
+  const r = batDauDotMoi(st as any, ten, giu);
+  const k = dotKey(r.snap.meta.id);
+  await chrome.storage.local.set({ [k]: r.snap, [DOT_DS]: [r.snap.meta, ...dsDot(st[DOT_DS])] });
+  if (!(await chrome.storage.local.get(k))[k]) return toast('Không lưu được đợt cũ', true); // chưa lưu chắc thì không làm sạch
+  await chrome.storage.local.set(r.write);
+  if (!giu) await removeScan(null);
+  S.pin = null;
+  S.filter = 'all';
+  toast(`Đã lưu ${r.snap.meta.ten} · còn ${r.giuLai.length} TB`);
+}
+
+function dotsSheet() {
+  if (!S.dots.length) return toast('Chưa có đợt cũ');
+  S.sheet = {
+    title: 'Đợt cũ',
+    col: true,
+    btns: [...S.dots.map((d) => ({ label: `${d.ten} · ${d.soTB} TB · ${d.soThua.toLocaleString('vi-VN')} thửa`, run: () => dotSheet(d) })), { label: 'Hủy' }],
+  };
+}
+
+function dotSheet(d: DotMeta) {
+  S.sheet = {
+    title: d.ten,
+    kv: [
+      ['Lưu lúc', hm(d.luc)],
+      ['TB', `${d.soTB} · xong ${d.xong}`],
+      ['Thửa', d.soThua.toLocaleString('vi-VN')],
+    ],
+    col: true,
+    btns: [
+      { label: 'Xem', pri: true, run: () => xemDot(d) },
+      { label: 'Xóa', bad: true, run: () => void (S.sheet = { title: `Xóa ${d.ten}`, btns: [{ label: 'Hủy' }, { label: 'Xóa', bad: true, run: () => xoaDot(d) }] }) },
+      { label: 'Hủy' },
+    ],
+  };
+}
+
+async function xemDot(d: DotMeta) {
+  const k = dotKey(d.id);
+  const snap = (await chrome.storage.local.get(k))[k] as DotSnap | undefined;
+  if (!snap || !Array.isArray(snap.data)) return toast('Không đọc được đợt này', true);
+  if (!S.xem) S.that = { data: S.data, stage: S.stage, done: S.done, time: S.time, err: S.err };
+  S.xem = d;
+  S.data = snap.data;
+  S.stage = snap.stage || {};
+  S.done = snap.done || {};
+  S.time = snap.time || {};
+  S.err = snap.err || {};
+  S.pin = null;
+  S.q = '';
+  S.filter = 'all';
+  S.view = 'ds';
+}
+
+function thoatXem() {
+  const t = S.that;
+  if (t) {
+    S.data = t.data;
+    S.stage = t.stage;
+    S.done = t.done;
+    S.time = t.time;
+    S.err = t.err;
+  }
+  S.xem = null;
+  S.that = null;
+  S.pin = null;
+  S.q = '';
+  S.filter = 'all';
+}
+
+async function xoaDot(d: DotMeta) {
+  if (S.xem && S.xem.id === d.id) thoatXem();
+  const st = await chrome.storage.local.get(DOT_DS);
+  await chrome.storage.local.set({ [DOT_DS]: dsDot(st[DOT_DS]).filter((x) => x.id !== d.id) });
+  await chrome.storage.local.remove(dotKey(d.id));
+  toast(`Đã xóa ${d.ten}`);
+}
+
 function autoSheet() {
   const o = opts();
   const kv: [string, string][] = isLd() ? [['Vai trò', 'Lãnh đạo'], ['Bước 4', String(o.ctB4 || o.ctCV || 'chưa đặt')]] : [['Vai trò', 'Chuyên viên'], ['Chuyên viên', String(o.ctCV || 'chưa đặt')], ['Lãnh đạo', String(o.ctLD || 'chưa đặt')]];
@@ -752,8 +872,15 @@ function selectTb(id: string) {
   }
 }
 
+// xem đợt cũ: không cho lệnh máy điền và việc sửa dữ liệu đợt đang làm
+const XEM_CHAN = new Set(['auto', 'run', 'stop', 'rec', 'fill', 'bid', 'more', 'import', 'backup', 'restore', 'clearData', 'newDot', 'pickDir', 'delFile', 'clearFiles', 'role']);
+
 async function onAct(a: string, el: HTMLElement) {
   const l = S.live;
+  if (S.xem && XEM_CHAN.has(a)) {
+    toast('Đang xem đợt cũ', true);
+    return render();
+  }
   switch (a) {
     case 'nav':
       S.view = el.dataset.v as View;
@@ -864,6 +991,15 @@ async function onAct(a: string, el: HTMLElement) {
         ],
       };
       break;
+    case 'newDot':
+      newDotSheet();
+      break;
+    case 'dots':
+      dotsSheet();
+      break;
+    case 'xemThoat':
+      thoatXem();
+      break;
     case 'pickDir':
       ($('pickDir') as HTMLInputElement).click();
       break;
@@ -900,7 +1036,8 @@ async function onAct(a: string, el: HTMLElement) {
 
 // ---------- khởi động ----------
 async function load() {
-  const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbOpts', 'tbOptsAn', 'scanQ', 'tbBakAt', 'tbCur', 'vdnTime', 'vdnErr']);
+  const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbOpts', 'tbOptsAn', 'scanQ', 'tbBakAt', 'tbCur', 'vdnTime', 'vdnErr', DOT_DS]);
+  S.dots = dsDot(st[DOT_DS]);
   S.time = (st.vdnTime as TimeMap) || {};
   S.err = (st.vdnErr as any) || {};
   S.data = (st.tbData as Tb[]) || [];
@@ -936,15 +1073,17 @@ chrome.storage.onChanged.addListener((ch, area) => {
       else delete S.lives[k];
     }
   } else if (area === 'local') {
-    if (ch.tbData) S.data = (ch.tbData.newValue as Tb[]) || [];
-    if (ch.tbStage) S.stage = (ch.tbStage.newValue as any) || {};
-    if (ch.tbDone) S.done = (ch.tbDone.newValue as any) || {};
+    const d = S.xem && S.that ? S.that : S; // đang xem đợt cũ → đợt đang làm đổi thì giữ lại cho lúc thoát
+    if (ch.tbData) d.data = (ch.tbData.newValue as Tb[]) || [];
+    if (ch.tbStage) d.stage = (ch.tbStage.newValue as any) || {};
+    if (ch.tbDone) d.done = (ch.tbDone.newValue as any) || {};
+    if (ch[DOT_DS]) S.dots = dsDot(ch[DOT_DS].newValue);
     if (ch.tbOpts) S.optsN = (ch.tbOpts.newValue as Opts) || {};
     if (ch.tbOptsAn) S.optsAn = (ch.tbOptsAn.newValue as Opts) || {};
     if (ch.scanQ) S.scanQ = validScanQ(ch.scanQ.newValue);
     if (ch.tbBakAt) S.bakAt = Number(ch.tbBakAt.newValue) || 0;
-    if (ch.vdnTime) S.time = (ch.vdnTime.newValue as TimeMap) || {};
-    if (ch.vdnErr) S.err = (ch.vdnErr.newValue as any) || {};
+    if (ch.vdnTime) d.time = (ch.vdnTime.newValue as TimeMap) || {};
+    if (ch.vdnErr) d.err = (ch.vdnErr.newValue as any) || {};
     if (ch.tbCur) S.tbCur = ch.tbCur.newValue == null ? null : String(ch.tbCur.newValue);
   } else return;
   render();
@@ -1016,6 +1155,7 @@ document.addEventListener('drop', async (e) => {
   e.preventDefault();
   document.getElementById('drop')?.classList.remove('over');
   if (!e.dataTransfer) return;
+  if (S.xem) return toast('Đang xem đợt cũ', true);
   const files = await filesFromDrop(e.dataTransfer);
   const pdfs = files.filter((f) => isScanFile(f));
   if (pdfs.length) void addScan(pdfs);
