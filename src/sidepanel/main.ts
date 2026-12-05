@@ -1144,7 +1144,15 @@ async function load() {
     if (l.tabId == null) continue;
     chrome.tabs.sendMessage(l.tabId, { type: 'vdn-cmd', cmd: 'ping' }).catch(() => chrome.storage.session.remove(liveKey(l.tabId!)));
   }
+  noiTab();
   render();
+}
+
+/** tab VBDLIS mở sẵn từ trước khi nạp tiện ích chưa có máy điền → nhờ bộ chạy nền nạp vào, khỏi tải lại trang */
+function noiTab() {
+  try {
+    void Promise.resolve(chrome.runtime.sendMessage({ type: 'vdn-noi' })).catch(() => {});
+  } catch (e) {}
 }
 
 chrome.storage.onChanged.addListener((ch, area) => {
@@ -1174,6 +1182,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
 chrome.tabs.onActivated.addListener((info) => {
   if (S.winId >= 0 && info.windowId !== S.winId) return;
   S.activeTab = info.tabId;
+  if (!S.lives[liveKey(info.tabId)]) noiTab();
   render();
 });
 
