@@ -69,6 +69,7 @@ const S = {
   q: '',
   filter: 'all' as Filter,
   ldFilter: 'all' as LdFilter,
+  pageErrAt: 0, // hộp báo lỗi của trang VBDLIS đã báo (toast) tới lúc này
   logOpen: false,
   sheet: null as Sheet | null,
   busy: '',
@@ -537,6 +538,12 @@ function render() {
     pickLive();
     if (S.pin != null && S.live && String(S.live.cur) !== String(S.pinCur)) S.pin = null; // máy điền sang TB khác → xem theo máy
     checkAsks();
+    // trang VBDLIS vừa báo lỗi script (hộp “Nội dung lỗi” – tiện ích đã không cho hiện, máy điền chạy tiếp)
+    const pe = S.live && S.live.pageErr;
+    if (pe && pe.at > S.pageErrAt) {
+      S.pageErrAt = pe.at;
+      if (Date.now() - pe.at < 15000) toast('VBDLIS báo lỗi trang · đã tự đóng');
+    }
     if (isLd() && S.view === 'tep') S.view = 'hoso'; // Lãnh đạo không có màn Tệp
     patch($('top'), topHtml());
     patch($('nav'), navHtml());
