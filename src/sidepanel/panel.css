@@ -192,6 +192,33 @@ button:focus-visible,input:focus-visible,.sw:focus-visible,.item:focus-visible{o
 .tools{display:flex;gap:8px}
 .tools .btn{min-height:34px}
 
+/* lãnh đạo */
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);padding:10px 4px}
+.kpi div{display:flex;flex-direction:column;align-items:center;gap:1px}
+.kpi b{font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi span{font-size:11.5px;color:var(--muted)}
+.kpi .ok b{color:var(--accent)}
+.kpi .bad b{color:var(--bad)}
+.kpi+.bar{margin:0 14px 12px}
+.steps.s5 li{font-size:10.5px}
+.to4{display:flex;gap:6px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.to4 b{margin-left:auto;color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.ask-card>.btns{margin-top:10px}
+.lh{display:flex;align-items:center;padding:10px 14px 6px;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.lh span{flex:1}
+.lh+.item{border-top:0}
+.item .st{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.st.cho{background:var(--bg);color:var(--muted)}
+.st.lam{background:var(--accent-weak);color:var(--accent)}
+.st.ok{color:var(--accent)}
+.st.loi{background:var(--bad-bg);color:var(--bad)}
+.st.wait{background:var(--warn-bg);color:var(--warn)}
+.item .msg{display:block;color:var(--bad);font-size:11.5px}
+.done-big{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted)}
+.done-big .ring{width:64px;height:64px;border-radius:50%;background:var(--accent-weak);color:var(--accent);display:grid;place-items:center}
+.done-big .ring svg{width:30px;height:30px;stroke-width:2.6}
+.done-big b{font-size:26px;color:var(--text)}
+
 /* tệp */
 .drop{border:1.5px dashed var(--line-strong);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);background:var(--card);width:100%}
 .drop.over{border-color:var(--accent);background:var(--accent-weak)}

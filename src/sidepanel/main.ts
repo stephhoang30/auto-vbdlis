@@ -27,6 +27,8 @@ import {
 } from '../data';
 import type { Cmd, CmdReply, Live, LiveAsk, LiveLine } from '../shared/protocol';
 import { liveKey } from '../shared/protocol';
+import { ldInFilter, ldMatch, ldView } from '../shared/ld';
+import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
 import type { TimeMap } from '../shared/timing';
@@ -66,6 +68,7 @@ const S = {
   open: new Set<string>(),
   q: '',
   filter: 'all' as Filter,
+  ldFilter: 'all' as LdFilter,
   logOpen: false,
   sheet: null as Sheet | null,
   busy: '',
@@ -126,6 +129,16 @@ const followsEngine = (id: string | null): boolean => !!S.live && id != null && 
 
 /** dòng của máy điền cần người dùng: báo lỗi / cảnh báo / có nút */
 const askLines = (l: Live | null): LiveLine[] => (l ? [...l.evt, ...l.result].filter((x) => (x.acts && x.acts.length) || x.cls === 'bad' || x.cls === 'warn') : []);
+// vai trò Lãnh đạo: số liệu / thẻ / danh sách từ dấu hồ sơ của máy điền (tính lại khi trạng thái hay dữ liệu đổi, ít nhất mỗi 30 giây)
+let ldMemo: { live: Live; data: Tb[]; t: number; v: LdView } | null = null;
+function ldv(): LdView | null {
+  const l = S.live;
+  if (!l || !l.ldv || !isLd()) return null;
+  const t = Math.floor(Date.now() / 30000);
+  if (!ldMemo || ldMemo.live !== l || ldMemo.data !== S.data || ldMemo.t !== t) ldMemo = { live: l, data: S.data, t, v: ldView(l.ldv, S.data) };
+  return ldMemo.v;
+}
+
 const needsYou = (id: string | null): boolean => {
   const l = S.live;
   if (!l || !followsEngine(id)) return false;
@@ -204,8 +217,10 @@ function pillHtml(): string {
   const l = S.live;
   if (!l) return `<span class="pill idle">Chưa mở VBDLIS</span>`;
   if (l.captcha) return `<span class="pill warn"><span class="dot"></span>Chờ xác thực</span>`;
-  if (l.need || (l.cur != null && l.holds.some((h) => h.tb === String(l.cur)))) return `<span class="pill warn"><span class="dot"></span>Cần bạn</span>`;
+  const v = ldv();
+  if (l.need || (v && v.ask) || (!isLd() && l.cur != null && l.holds.some((h) => h.tb === String(l.cur)))) return `<span class="pill warn"><span class="dot"></span>Cần bạn</span>`;
   if (l.running) return `<span class="pill run"><span class="dot"></span>Đang chạy</span>`;
+  if (v && v.idle && l.auto) return `<span class="pill idle"><span class="dot"></span>Chờ hồ sơ</span>`;
   if (l.auto) return `<span class="pill"><span class="dot"></span>Tự động</span>`;
   return `<span class="pill idle">Tắt</span>`;
 }
@@ -218,14 +233,16 @@ function topHtml(): string {
     const size = S.scanQ.reduce((a, x) => a + (x.size || 0), 0);
     return `<span class="name">Tệp</span><span class="pill idle">${S.busy ? esc(S.busy) : n ? `${n} tệp · ${mb(size)}` : '0 tệp'}</span>`;
   }
-  return `<span class="name">${S.view === 'ds' ? 'Danh sách' : 'VBDLIS Điền Nhanh'}</span>${pillHtml()}`;
+  return `<span class="name">${isLd() ? 'Lãnh đạo' : S.view === 'ds' ? 'Danh sách' : 'VBDLIS Điền Nhanh'}</span>${pillHtml()}`;
 }
 
 function navHtml(): string {
-  const need = S.live && (S.live.need || S.live.holds.length || S.live.captcha) ? 1 : 0;
+  const l = S.live;
+  const v = ldv();
+  const need = l && (l.need || l.captcha || (v ? v.ask : isLd() ? 0 : l.holds.length)) ? 1 : 0;
   const b = (v: View, icon: string, label: string, badge = 0) =>
     `<button data-a="nav" data-v="${v}" class="${S.view === v ? 'on' : ''}"><span class="ic">${ic(icon)}${badge ? `<span class="badge">${badge}</span>` : ''}</span>${label}</button>`;
-  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + b('tep', 'clip', 'Tệp') + b('caidat', 'gear', 'Cài đặt');
+  return b('hoso', 'doc', 'Hồ sơ', need) + b('ds', 'list', 'Danh sách') + (isLd() ? '' : b('tep', 'clip', 'Tệp')) + b('caidat', 'gear', 'Cài đặt');
 }
 
 function linesHtml(lines: LiveLine[]): string {
@@ -247,7 +264,29 @@ function linesHtml(lines: LiveLine[]): string {
     .join('');
 }
 
+/** “Quét lại sau 1 phút” / “… 40 giây” */
+function scanIn(at: number): string {
+  const left = at - Date.now();
+  if (left <= 0) return 'Đang quét';
+  return `Quét lại sau ${left >= 60000 ? `${Math.ceil(left / 60000)} phút` : `${Math.ceil(left / 1000)} giây`}`;
+}
+
+function ldFootHtml(): string {
+  const l = S.live;
+  if (!l) return '';
+  const v = ldv();
+  const st = l.status;
+  let text = st && st.text ? plain(st.text).replace(/^Lãnh đạo:\s*/i, '') : '';
+  text = text.charAt(0).toUpperCase() + text.slice(1);
+  if (v && v.idle && !l.running && v.scanAt && l.auto) text = scanIn(v.scanAt);
+  const bad = !!(st && st.bad) || !!(v && v.ask);
+  const log = S.view === 'hoso' && text ? `<button class="log${bad ? ' bad' : ''}" data-a="log"><time>${hm(l.at)}</time><span>${esc(text)}</span></button>` : '';
+  const run = l.running ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>` : `<button class="btn${v && v.ask ? ' pri' : ''}" data-a="run">${ic('play')}Chạy</button>`;
+  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}</div>`;
+}
+
 function footHtml(): string {
+  if (isLd() && (S.view === 'hoso' || S.view === 'ds')) return ldFootHtml();
   if (S.view === 'ds')
     return `<div class="tools"><button class="btn" data-a="import">${ic('up')}Nạp Excel</button><button class="btn" data-a="exportP"${S.data.length ? '' : ' disabled'}>${ic('dl')}Tiến độ</button><button class="btn" data-a="report"${S.data.length ? '' : ' disabled'}>${ic('doc')}Báo cáo</button></div>`;
   if (S.view !== 'hoso') return '';
@@ -257,9 +296,7 @@ function footHtml(): string {
   const log = st && st.text ? `<button class="log${st.bad ? ' bad' : ''}" data-a="log"><time>${hm(l.at)}</time><span>${esc(plain(st.text))}</span></button>` : '';
   const run = l.running
     ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>`
-    : isLd()
-      ? `<button class="btn" data-a="ldScan">${ic('play')}Quét</button>`
-      : `<button class="btn" data-a="run"${S.data.length ? '' : ' disabled'}>${ic('play')}Chạy</button>`;
+    : `<button class="btn" data-a="run"${S.data.length ? '' : ' disabled'}>${ic('play')}Chạy</button>`;
   return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}</div>`;
 }
 
@@ -286,12 +323,63 @@ function capHtml(): string {
   return `<div class="ask-card cap"><div class="h">${ic('alert')}Chờ xác thực</div><button class="btn" data-a="goTab">Tới tab VBDLIS</button></div>`;
 }
 
+// ---------- vẽ: Lãnh đạo ----------
+function ldRowHtml(r: LdRow): string {
+  const nm = `${esc(r.who || r.so)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}${r.msg ? `<span class="msg">${esc(plain(r.msg))}</span>` : ''}`;
+  return `<div class="item ld${r.cur ? ' cur' : ''}"><span class="no">${esc(r.tb || '')}</span><span class="nm">${nm}</span><span class="st ${r.kind}">${esc(r.tag)}</span></div>`;
+}
+
+function ldAskHtml(a: LdAsk): string {
+  if (a.kind === 'wait')
+    return `<div class="ask-card in"><div class="h">${ic('alert')}Bấm Thực thi</div>${a.text ? `<div class="lines"><div class="ln">Đã chọn sẵn ${esc(a.text)}</div></div>` : ''}<div class="btns"><button class="btn pri" data-a="goTab">Mở tab</button><button class="btn" data-a="run">Làm lại</button></div></div>`;
+  return `<div class="ask-card in"><div class="h">${ic('alert')}Dừng</div><div class="lines"><div class="ln">${esc(plain(a.text))}</div></div><div class="btns"><button class="btn pri" data-a="goTab">Mở tab</button><button class="btn" data-a="run">Chạy lại</button></div></div>`;
+}
+
+function ldHosoHtml(): string {
+  const l = S.live;
+  const v = ldv();
+  const log = () => (S.logOpen && l ? [...l.ld, ...l.evt, ...l.result] : []);
+  const logCard = (lines: LiveLine[]) => (lines.length ? `<div class="card logcard"><div class="lines">${linesHtml(lines)}</div></div>` : '');
+  if (!l) return `<div class="empty">${ic('doc')}</div>`;
+  if (!v) {
+    // máy điền bản cũ (chưa gửi dấu hồ sơ): hiện các dòng của bảng cũ
+    const lines = [...l.ld, ...l.evt, ...l.result];
+    return capHtml() + (lines.length ? logCard(lines) : capHtml() ? '' : `<div class="empty">${ic('doc')}</div>`);
+  }
+  const loi = v.rows.filter((r) => r.kind === 'loi');
+  if (v.idle && !v.ask) {
+    const errs = loi.length ? `<div class="card list"><div class="lh"><span>Lỗi</span>${loi.length}</div>${loi.map(ldRowHtml).join('')}</div>` : '';
+    return capHtml() + `<div class="done-big"><div class="ring">${ic('check')}</div><b>${v.ok}</b><span>Đã duyệt hôm nay</span></div>` + errs + logCard(log());
+  }
+  const kpi = `<div class="card"><div class="kpi"><div class="ok"><b>${v.ok}</b><span>Đã duyệt</span></div><div><b>${v.cho}</b><span>Chờ</span></div><div class="bad"><b>${v.loi}</b><span>Lỗi</span></div></div><div class="bar"><i style="width:${v.pct}%"></i></div></div>`;
+  let card = '';
+  const c = v.cur;
+  if (c) {
+    const steps = `<ol class="steps s5">${c.steps
+      .map((s, i) => `<li class="${s.state === 'todo' ? '' : s.state}"><span class="n">${s.state === 'done' ? ic('check') : s.state === 'ask' ? '!' : i + 1}</span>${s.label}</li>`)
+      .join('')}</ol>`;
+    const to4 = v.to4 && !(v.ask && v.ask.kind === 'wait') ? `<div class="to4">Bước 4<b>${esc(v.to4)}</b></div>` : '';
+    card = `<div class="card tb"><div class="tb-id"><div class="no">${c.tb ? `TB ${esc(c.tb)}` : esc(c.so)}</div>${c.who ? `<div class="who">${esc(c.who)}</div>` : ''}${
+      c.meta ? `<div class="meta">${esc(c.meta)}</div>` : ''
+    }</div>${steps}${v.ask ? ldAskHtml(v.ask) : ''}${to4}</div>`;
+  } else if (v.ask) card = `<div class="card tb">${ldAskHtml(v.ask)}</div>`;
+  const queue = v.queue.length ? `<div class="card list"><div class="lh"><span>Hàng chờ</span>${v.queueN}</div>${v.queue.map(ldRowHtml).join('')}</div>` : '';
+  return capHtml() + kpi + card + queue + logCard(log());
+}
+
+function ldChipsHtml(v: LdView): string {
+  const defs: [LdFilter, string][] = [['all', 'Tất cả'], ['cho', 'Chờ'], ['ok', 'Đã duyệt'], ['loi', 'Lỗi']];
+  return defs.map(([f, label]) => `<button class="chip${S.ldFilter === f ? ' on' : ''}" data-a="ldChip" data-f="${f}">${label}<b>${v.rows.filter((r) => ldInFilter(r, f)).length}</b></button>`).join('');
+}
+
+function ldListHtml(v: LdView): string {
+  const rows = v.rows.filter((r) => ldInFilter(r, S.ldFilter) && ldMatch(r, S.q));
+  return rows.length ? `<div class="card list">${rows.map(ldRowHtml).join('')}</div>` : '';
+}
+
 function hosoHtml(): string {
   const l = S.live;
-  if (isLd()) {
-    const lines = l ? [...l.ld, ...l.evt, ...l.result] : [];
-    return capHtml() + (lines.length ? `<div class="card logcard"><div class="lines">${linesHtml(lines)}</div></div>` : capHtml() ? '' : `<div class="empty">${ic('doc')}</div>`);
-  }
+  if (isLd()) return ldHosoHtml();
   if (!S.data.length) return `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
   const id = curId();
   const tb = tbOf(id)!;
@@ -449,6 +537,7 @@ function render() {
     pickLive();
     if (S.pin != null && S.live && String(S.live.cur) !== String(S.pinCur)) S.pin = null; // máy điền sang TB khác → xem theo máy
     checkAsks();
+    if (isLd() && S.view === 'tep') S.view = 'hoso'; // Lãnh đạo không có màn Tệp
     patch($('top'), topHtml());
     patch($('nav'), navHtml());
     patch($('foot'), footHtml());
@@ -458,12 +547,14 @@ function render() {
       cache.delete(body);
       body.scrollTop = 0;
     }
-    if (S.view === 'ds') {
-      patch(body, `<label class="search">${ic('search')}<input id="q" type="search" placeholder="Số TB, tên, tờ.thửa" autocomplete="off"></label><div class="chips" id="chips"></div><div id="list"></div>`);
+    const lv = S.view === 'ds' ? ldv() : null;
+    if (S.view === 'ds' && isLd() && !lv) patch(body, `<div class="empty">${ic('list')}</div>`);
+    else if (S.view === 'ds') {
+      patch(body, `<label class="search">${ic('search')}<input id="q" type="search" placeholder="${lv ? 'TB, tên, tờ.thửa' : 'Số TB, tên, tờ.thửa'}" autocomplete="off"></label><div class="chips" id="chips"></div><div id="list"></div>`);
       const q = $('q') as HTMLInputElement;
       if (q && q.value !== S.q && document.activeElement !== q) q.value = S.q;
-      patch($('chips'), chipsHtml());
-      patch($('list'), listHtml());
+      patch($('chips'), lv ? ldChipsHtml(lv) : chipsHtml());
+      patch($('list'), lv ? ldListHtml(lv) : listHtml());
     } else patch(body, S.view === 'hoso' ? hosoHtml() : S.view === 'tep' ? tepHtml() : caidatHtml());
     const scrim = $('scrim');
     scrim.hidden = !S.sheet;
@@ -649,9 +740,6 @@ async function onAct(a: string, el: HTMLElement) {
     case 'stop':
       await send({ cmd: 'stop' });
       break;
-    case 'ldScan':
-      await send({ cmd: 'nav', id: 'ldScanBtn' }, true);
-      break;
     case 'prev':
     case 'next': {
       const i = S.data.findIndex((x) => String(x.tb) === curId());
@@ -688,6 +776,9 @@ async function onAct(a: string, el: HTMLElement) {
       break;
     case 'chip':
       S.filter = el.dataset.f as Filter;
+      break;
+    case 'ldChip':
+      S.ldFilter = el.dataset.f as LdFilter;
       break;
     case 'import':
       ($('pickData') as HTMLInputElement).click();

@@ -230,6 +230,34 @@
   }
   const brCapTimer = setInterval(brCapTick, 1000);
 
+  // vai trò Lãnh đạo: dấu từng hồ sơ + hồ sơ đang làm, để bảng bên vẽ thẻ / danh sách (không đọc chữ của bảng cũ)
+  const BR_LD_ST = ['cho', 'lam', 'ok', 'loi', 'bo'];
+  function brLd() {
+    const L = S.ld || {};
+    const items = Object.entries(L.items || {}).map(([key, x]) => ({
+      key,
+      so: String((x && x.so) || ''),
+      st: BR_LD_ST.includes(x && x.st) ? x.st : 'cho',
+      at: Number(x && x.at) || 0,
+      okAt: Number(x && x.okAt) || 0,
+      fwdAt: Number(x && x.fwdAt) || 0,
+      n: Number(x && x.n) || 0,
+      retryAt: Number(x && x.retryAt) || 0,
+      msg: brClean(x && x.msg),
+      wait: !!(x && x.wait),
+    }));
+    const c = L.cur;
+    return {
+      items,
+      cur: c && c.key ? { key: String(c.key), so: String(c.so || ''), phase: String(c.phase || ''), at: Number(c.at) || 0 } : null,
+      block: brClean(L.block),
+      max: LD_MAX,
+      to4: ldRecv(),
+      idleAt: Number(L.idleAt) || 0,
+      waitMs: ldWaitMs(),
+      tt: L.tt && L.tt.key ? { key: String(L.tt.key), so: String(L.tt.so || '') } : null,
+    };
+  }
   function brSnapshot() {
     const st = root.querySelector('#status');
     const note = root.querySelector('#note');
@@ -257,6 +285,7 @@
       evt: brBlock('#evt'),
       result: brBlock('#result'),
       ld: isLd() ? brBlock('#ldBox') : [],
+      ldv: isLd() ? brLd() : null,
       holds: [...S.autoHold].map(([tb, h]) => ({ tb: String(tb), kind: (h && h.kind) || '' })),
       asks: BR.asks,
       captcha: CAP.at ? { at: CAP.at, resume: CAP.resume } : null,

@@ -26,6 +26,39 @@ export interface LiveAsk {
   text: string;
 }
 
+/** Một hồ sơ ở bước Lãnh đạo mà máy điền đã thấy (khóa = số biên nhận chuẩn hóa) */
+export interface LdItem {
+  key: string;
+  so: string;
+  /** cho = chờ ký duyệt · lam = đã bấm Thực thi, chờ xác nhận · ok = đã chuyển bước 4 · loi = lỗi (thử lại) · bo = bỏ qua */
+  st: 'cho' | 'lam' | 'ok' | 'loi' | 'bo';
+  at: number;
+  okAt: number;
+  fwdAt: number;
+  n: number;
+  retryAt: number;
+  msg: string;
+  /** đang chờ người dùng bấm Thực thi (đã chọn sẵn người) */
+  wait: boolean;
+}
+
+/** Vai trò Lãnh đạo: danh sách hồ sơ + hồ sơ đang ký duyệt */
+export interface LdLive {
+  items: LdItem[];
+  /** phase: open = mở hồ sơ · qt = ký duyệt · ct = chuyển tiếp · ch = chọn người · kt = kiểm tra */
+  cur: { key: string; so: string; phase: string; at: number } | null;
+  /** máy điền dừng hẳn, chờ người dùng sửa */
+  block: string;
+  max: number;
+  /** tài khoản nhận bước 4 */
+  to4: string;
+  /** lúc thấy hết hồ sơ chờ (0 = còn) */
+  idleAt: number;
+  waitMs: number;
+  /** hồ sơ đang chờ người dùng bấm Thực thi */
+  tt: { key: string; so: string } | null;
+}
+
 /** Trạng thái đang chạy của máy điền ở một tab (chrome.storage.session, khóa `live:<tabId>`) */
 export interface Live {
   v: 1;
@@ -51,6 +84,8 @@ export interface Live {
   evt: LiveLine[];
   result: LiveLine[];
   ld: LiveLine[];
+  /** có ở bản máy điền mới; bản cũ chỉ có các dòng `ld` */
+  ldv?: LdLive | null;
   holds: { tb: string; kind: string }[];
   asks: LiveAsk[];
   /** VBDLIS đang hiện hộp “Xác thực người dùng” (người tự giải); resume = xong thì máy điền tự chạy tiếp */

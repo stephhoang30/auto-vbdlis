@@ -1,5 +1,5 @@
 // Giả lập chrome.* để xem bảng bên ngoài Chrome (node build.mjs --preview → dist/xem-thu/index.html#run).
-// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | empty | off | cap
+// Dữ liệu ở đây là BỊA, không lấy từ hồ sơ thật. Kịch bản theo #: run | ask | hoan | ld | ldask | ldidle | ldold | empty | off | cap
 (() => {
   const sc = (location.hash || '#run').slice(1);
   const now = Date.now();
@@ -55,15 +55,43 @@
     live.captcha = { at: now - 40000, resume: true };
     live.status = { text: 'Đã dừng', bad: false };
   }
-  if (sc === 'ld') {
+  // vai trò Lãnh đạo: ld = đang duyệt · ldask = chờ bạn bấm Thực thi · ldidle = hết hồ sơ chờ · ldold = máy điền bản cũ (chỉ có dòng chữ)
+  const isLdSc = /^ld/.test(sc);
+  if (isLdSc) {
+    const key = (x) => x.soBienNhan.replace(/\s+/g, '').toUpperCase();
+    const it = (k, p) => ({ key: key(data[k]), so: key(data[k]), st: 'cho', at: t(40 - k), okAt: 0, fwdAt: 0, n: 0, retryAt: 0, msg: '', wait: false, ...p });
+    const okd = (k, m) => it(k, { st: 'ok', okAt: t(m) });
+    const items =
+      sc === 'ldidle'
+        ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => okd(k, 3 + k * 4))
+        : [it(0), it(1, sc === 'ldask' ? { wait: t(1) } : {}), it(2, { st: 'loi', n: 1, msg: 'Không thấy bước 4' }), it(3), okd(4, 7), okd(5, 12), okd(6, 18), okd(7, 25)];
+    live.role = 'ld';
+    live.path = '/dc/XuLyCongViec';
+    live.cur = null;
+    live.recv = null;
+    live.running = sc === 'ld';
+    live.status = { text: sc === 'ldidle' ? 'Lãnh đạo: hết hồ sơ chờ ký duyệt – tải lại danh sách sau 40 giây.' : sc === 'ldask' ? 'Lãnh đạo: chờ bạn bấm Thực thi' : `Lãnh đạo: chuyển tiếp ${key(data[0])}`, bad: false };
+    live.ldv = {
+      items,
+      cur: sc === 'ld' ? { key: key(data[0]), so: data[0].soBienNhan, phase: 'ct', at: t(0.5) } : null,
+      block: '',
+      max: 3,
+      to4: 'bgi.cv_demo',
+      idleAt: sc === 'ldidle' ? now - 20000 : 0,
+      waitMs: 60000,
+      tt: sc === 'ldask' ? { key: key(data[1]), so: data[1].soBienNhan } : null,
+    };
+    if (sc === 'ldold') live.ldv = undefined;
+  }
+  if (sc === 'ld' || sc === 'ldold') {
     live.ld = [
       { cls: 'sum', text: 'Còn 4 hồ sơ ở bước Lãnh đạo' },
       { rows: [{ cells: ['Hồ sơ', 'Trạng thái'], head: true, cls: '', tb: '' }, { cells: ['KH 2959.07444.38.11', 'đã chuyển bước 4'], head: false, cls: '', tb: '' }, { cells: ['KH 2959.07444.39.24', 'đang ký duyệt'], head: false, cls: '', tb: '' }] },
     ];
-    live.status = { text: 'Đang ký duyệt KH 2959.07444.39.24', bad: false };
+    if (sc === 'ldold') live.status = { text: 'Đang ký duyệt KH 2959.07444.39.24', bad: false };
     live.running = true;
   }
-  const opts = { vaiTro: sc === 'ld' ? 'ld' : 'cv', ctCV: 'bgi.cv_demo', ctLD: 'bgi.ld_demo', autoAck: sc === 'ask', tuDong: sc !== 'off' };
+  const opts = { vaiTro: isLdSc ? 'ld' : 'cv', ctCV: 'bgi.cv_demo', ctLD: 'bgi.ld_demo', autoAck: sc === 'ask', tuDong: sc !== 'off' };
   const vdnTime = { 944: [52000, 118000, 0, 31000, 24000], 946: [61000, 171000, 0, 36000, 29000], 947: [48000, 96000, 0, 28000, 22000], 948: [57000, 83000, 0, 0, 0], 949: [50000, 74000, 0, 0, 0], 950: [55000, 131000, 0, 9000, 0] };
   const vdnErr = { 945: { at: t(80), text: 'trang đang hiện hộp “Chọn giấy chứng nhận thực hiện biến động” – trả lời hộp đó trước' } };
   const local = sc === 'empty' ? {} : { tbData: data, tbStage: stage, tbDone: done, tbOpts: opts, scanQ: q, tbBakAt: t(53), tbCur: '948', vdnTime, vdnErr };
