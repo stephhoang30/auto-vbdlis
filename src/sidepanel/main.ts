@@ -274,6 +274,13 @@ function scanIn(at: number): string {
   return `Quét lại sau ${left >= 60000 ? `${Math.ceil(left / 60000)} phút` : `${Math.ceil(left / 1000)} giây`}`;
 }
 
+/** nút ghi thao tác ở hàng dưới (bộ ghi của máy điền; đang ghi thì trang hiện thêm dải Ghi chú / Dừng & xuất file) */
+function recBtn(l: Live): string {
+  return l.rec
+    ? `<button class="btn rec on" data-a="rec">${ic('stop')}Dừng ghi</button>`
+    : `<button class="btn rec" data-a="rec">${ic('rec')}Ghi</button>`;
+}
+
 function ldFootHtml(): string {
   const l = S.live;
   if (!l) return '';
@@ -285,7 +292,7 @@ function ldFootHtml(): string {
   const bad = !!(st && st.bad) || !!(v && v.ask);
   const log = S.view === 'hoso' && text ? `<button class="log${bad ? ' bad' : ''}" data-a="log"><time>${hm(l.at)}</time><span>${esc(text)}</span></button>` : '';
   const run = l.running ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>` : `<button class="btn${v && v.ask ? ' pri' : ''}" data-a="run">${ic('play')}Chạy</button>`;
-  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}</div>`;
+  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}${recBtn(l)}</div>`;
 }
 
 function footHtml(): string {
@@ -300,7 +307,7 @@ function footHtml(): string {
   const run = l.running
     ? `<button class="btn stop" data-a="stop">${ic('stop')}Dừng</button>`
     : `<button class="btn" data-a="run"${S.data.length ? '' : ' disabled'}>${ic('play')}Chạy</button>`;
-  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}</div>`;
+  return `${log}<div class="act"><button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}"><i></i>Tự động</button>${run}${recBtn(l)}</div>`;
 }
 
 // ---------- vẽ: Hồ sơ ----------
@@ -748,6 +755,9 @@ async function onAct(a: string, el: HTMLElement) {
       break;
     case 'stop':
       await send({ cmd: 'stop' });
+      break;
+    case 'rec':
+      if (l) await send({ cmd: 'rec' });
       break;
     case 'prev':
     case 'next': {

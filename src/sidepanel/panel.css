@@ -161,6 +161,9 @@ button:focus-visible,input:focus-visible,.sw:focus-visible,.item:focus-visible{o
 .sw.on i{background:var(--accent)}
 .sw.on i::after{left:18px}
 .act .btn{flex:1}
+.act .btn.rec{flex:none;padding:6px 10px}
+.btn.rec svg{color:var(--bad)}
+.btn.rec.on{color:var(--bad);border-color:var(--bad)}
 
 .nav{display:flex;background:var(--card);border-top:1px solid var(--line)}
 .nav button{flex:1;border:0;background:none;padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--faint)}
