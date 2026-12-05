@@ -280,7 +280,7 @@ function actHtml(): string {
   if (!l || S.xem) return '';
   const run = l.running ? iconBtn('stop', 'stop', 'Dừng', 'stop') : iconBtn('run', 'play', 'Chạy', 'pri', !isLd() && !S.data.length);
   const rec = l.rec ? iconBtn('rec', 'stop', 'Dừng ghi', 'rec on') : iconBtn('rec', 'rec', 'Ghi thao tác', 'rec');
-  return `<button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}" aria-label="Tự động" title="Tự động"><i></i><span>Tự động</span></button>${run}${rec}`;
+  return `<button class="sw${l.autoOn ? ' on' : ''}" data-a="auto" role="switch" aria-checked="${l.autoOn}" title="Tự động chạy liên tục"><i></i><span>Tự động</span></button>${run}${rec}`;
 }
 const OFF = `<div class="log"><span>Chưa mở VBDLIS</span></div>`;
 
@@ -440,7 +440,7 @@ function hosoHtml(): string {
   }</div><button class="icon-btn" data-a="more" aria-label="Đánh dấu">${ic('more')}</button><button class="icon-btn" data-a="prev" aria-label="TB trước">${ic('left')}</button><button class="icon-btn" data-a="next" aria-label="TB sau">${ic('right')}</button></div>${steps}${askCard}${tasks}</div>`;
 
   const log = S.logOpen && l && l.result.length ? `<div class="card logcard"><div class="lines">${linesHtml(l.result)}</div></div>` : '';
-  return capHtml() + batch + card + log;
+  return capHtml() + batch + card + log + queueHtml(id);
 }
 
 // ---------- vẽ: Danh sách ----------
@@ -470,28 +470,35 @@ function chipsHtml(): string {
     })
     .join('');
 }
+/** một dòng hồ sơ: số TB, người nộp, số thửa + đang ở đâu, năm vạch bước */
+function rowHtml(tb: Tb, cur: string | null): string {
+  const id = String(tb.tb);
+  const r = S.stage[id] || {};
+  const passed = stepsDone(r);
+  const at = r.xong ? 5 : stepIndex(r);
+  const err = hasError(r);
+  const bars = STEP_KEYS.map((_, i) => {
+    if (r.xong || passed[i] || i < at) return '<i class="d"></i>';
+    if (i !== at) return '<i></i>';
+    return r.hoan ? '<i class="a"></i>' : err ? '<i class="e"></i>' : started(r) ? '<i class="n"></i>' : '<i></i>';
+  }).join('');
+  const n = (tb.thua || []).length;
+  const tail = r.xong ? hm(r.xong) : r.hoan ? hienLyDo(r.hoan.lyDo, loiMoi(id, r)).text || 'Hoãn' : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
+  const sub = [n ? `${n} thửa` : '', tail].filter(Boolean).join(' · ');
+  return `<button class="item${id === cur ? ' cur' : ''}" data-a="tb" data-tb="${esc(id)}"><span class="no">${esc(id)}</span><span class="nm">${esc(whoOf(tb))}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mini">${bars}</span></button>`;
+}
 function listHtml(): string {
   const cur = curId();
   const rows = S.data.filter((x) => inFilter(x, S.filter) && matchQ(x, S.q));
-  if (!rows.length) return '';
-  return `<div class="card list">${rows
-    .map((tb) => {
-      const id = String(tb.tb);
-      const r = S.stage[id] || {};
-      const passed = stepsDone(r);
-      const at = r.xong ? 5 : stepIndex(r);
-      const err = hasError(r);
-      const bars = STEP_KEYS.map((_, i) => {
-        if (r.xong || passed[i] || i < at) return '<i class="d"></i>';
-        if (i !== at) return '<i></i>';
-        return r.hoan ? '<i class="a"></i>' : err ? '<i class="e"></i>' : started(r) ? '<i class="n"></i>' : '<i></i>';
-      }).join('');
-      const n = (tb.thua || []).length;
-      const tail = r.xong ? hm(r.xong) : r.hoan ? hienLyDo(r.hoan.lyDo, loiMoi(id, r)).text || 'Hoãn' : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
-      const sub = [n ? `${n} thửa` : '', tail].filter(Boolean).join(' · ');
-      return `<button class="item${id === cur ? ' cur' : ''}" data-a="tb" data-tb="${esc(id)}"><span class="no">${esc(id)}</span><span class="nm">${esc(whoOf(tb))}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mini">${bars}</span></button>`;
-    })
-    .join('')}</div>`;
+  return rows.length ? `<div class="card list">${rows.map((tb) => rowHtml(tb, cur)).join('')}</div>` : '';
+}
+/** màn Hồ sơ: các TB chưa xong kế tiếp TB đang xem (hết danh sách thì vòng lại đầu), để không phải sang Danh sách */
+const QUEUE_MAX = 8;
+function queueHtml(id: string | null): string {
+  const i = S.data.findIndex((x) => String(x.tb) === id);
+  const rest = [...S.data.slice(i + 1), ...S.data.slice(0, Math.max(i, 0))].filter((x) => String(x.tb) !== id && !(S.stage[String(x.tb)] || {}).xong);
+  if (!rest.length) return '';
+  return `<div class="card list"><div class="lh"><span>Hàng chờ</span>${rest.length}</div>${rest.slice(0, QUEUE_MAX).map((tb) => rowHtml(tb, null)).join('')}</div>`;
 }
 
 // ---------- vẽ: Tệp ----------

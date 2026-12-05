@@ -206,7 +206,7 @@ button.task:hover{background:var(--fill)}
   -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
   background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 45%,transparent));
   -webkit-mask-image:linear-gradient(transparent,#000 42%);mask-image:linear-gradient(transparent,#000 42%)}
-.dock{border-radius:23px;padding:5px;display:flex;flex-direction:column;container-type:inline-size}
+.dock{border-radius:23px;padding:5px;display:flex;flex-direction:column}
 .foot{display:flex;flex-direction:column;gap:6px;padding:3px 3px 6px}
 .foot:empty{display:none}
 .log{font-size:12px;color:var(--muted);display:flex;gap:8px;border:0;background:none;padding:1px 6px 0;text-align:left;width:100%}
@@ -215,9 +215,9 @@ button.task:hover{background:var(--fill)}
 .log span{flex:1;overflow-wrap:anywhere;max-height:5.6em;overflow:auto}
 .tools{display:flex;gap:6px}
 .tools .btn{min-height:32px;padding:4px 8px;gap:5px}
-.bar2{display:flex;align-items:center;gap:8px}
+.bar2{display:flex;align-items:center;gap:6px}
 .nav{display:flex;gap:2px}
-.nav button{position:relative;border:0;background:none;width:40px;height:36px;border-radius:999px;display:grid;place-items:center;color:var(--muted);padding:0;transition:color .18s,transform .15s}
+.nav button{position:relative;border:0;background:none;width:34px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--muted);padding:0;transition:color .18s,transform .15s}
 .nav button:hover{color:var(--text)}
 .nav button:active{transform:scale(.92)}
 .nav button svg{width:19px;height:19px}
@@ -233,10 +233,8 @@ button.task:hover{background:var(--fill)}
 .sw i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:18px;border-radius:999px;background:#fff;transition:left .26s cubic-bezier(.3,1.4,.5,1);box-shadow:0 1px 3px rgba(0,0,0,.22)}
 .sw.on i{background:var(--accent)}
 .sw.on i::after{left:15px}
-.act .sw{margin-right:2px;font-size:12px}
-.act .sw span{display:none}
-@container (min-width:358px){.act .sw span{display:inline}}
-.act .icon-btn{width:36px;height:36px;color:var(--text)}
+.act .sw{margin-right:2px;font-size:12px;gap:6px;white-space:nowrap}
+.act .icon-btn{width:34px;height:34px;color:var(--text)}
 .act .icon-btn svg{width:16px;height:16px}
 .act .pri{background:var(--accent);color:var(--accent-ink)}
 .act .pri svg{fill:currentColor;stroke-width:1.4}
