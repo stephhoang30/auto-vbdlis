@@ -466,7 +466,14 @@ function matchQ(tb: Tb, q: string): boolean {
 }
 function chipsHtml(): string {
   const defs: [Filter, string][] = [['all', 'Tất cả'], ['dang', 'Đang làm'], ['xong', 'Xong'], ['hoan', 'Hoãn'], ['loi', 'Lỗi']];
-  return defs.map(([f, label]) => `<button class="chip${S.filter === f ? ' on' : ''}" data-a="chip" data-f="${f}">${label}<b>${S.data.filter((x) => inFilter(x, f)).length}</b></button>`).join('');
+  return defs
+    .map(([f, label]) => {
+      const tbs = S.data.filter((x) => inFilter(x, f));
+      // ô Xong ghi thêm số thửa của các TB đã xong (người dùng 05/12)
+      const thua = f === 'xong' ? `<i>${tbs.reduce((n, x) => n + (x.thua || []).length, 0).toLocaleString('vi-VN')} thửa</i>` : '';
+      return `<button class="chip${S.filter === f ? ' on' : ''}" data-a="chip" data-f="${f}">${label}<b>${tbs.length}</b>${thua}</button>`;
+    })
+    .join('');
 }
 function listHtml(): string {
   const cur = curId();
