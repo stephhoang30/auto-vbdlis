@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildEngine, buildNpLib } from './src/engine/patches.mjs';
+import { buildEngine, buildFiller, buildNpLib, buildPageSetter } from './src/engine/patches.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -27,7 +27,9 @@ function copyStatic() {
   // máy điền: mã 1.0.3 + bản vá + lớp nối
   writeFileSync(join(out, 'engine.js'), buildEngine(readFileSync(p('src/legacy/panel.js'), 'utf8'), readFileSync(p('src/engine/bridge.js'), 'utf8')));
   writeFileSync(join(out, 'np-lib.js'), buildNpLib(readFileSync(p('src/legacy/np-lib.js'), 'utf8')));
-  for (const f of ['filler.js', 'page-setter.js', 'recorder.js', 'offscreen.js', 'offscreen.html']) cpSync(p('src/legacy', f), join(out, f));
+  writeFileSync(join(out, 'filler.js'), buildFiller(readFileSync(p('src/legacy/filler.js'), 'utf8')));
+  writeFileSync(join(out, 'page-setter.js'), buildPageSetter(readFileSync(p('src/legacy/page-setter.js'), 'utf8')));
+  for (const f of ['recorder.js', 'offscreen.js', 'offscreen.html']) cpSync(p('src/legacy', f), join(out, f));
   cpSync(p('src/engine/page-alert.js'), join(out, 'page-alert.js')); // chạy trong trang: hộp báo lỗi script của VBDLIS không chặn tab
 
   mkdirSync(join(out, 'sidepanel'), { recursive: true });

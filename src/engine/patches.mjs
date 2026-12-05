@@ -1,6 +1,8 @@
 // Các bản vá lên máy điền 1.0.3 (src/legacy/panel.js, np-lib.js) lúc build.
 // Tệp gốc giữ nguyên từng chữ để đối chiếu; mọi thay đổi nằm ở đây, mỗi bản vá kiểm đúng số chỗ khớp.
 
+import { readFileSync } from 'node:fs';
+
 /** Thay đúng `count` chỗ, sai số chỗ thì dừng build. */
 function replaceExact(src, find, to, count, name) {
   const parts = src.split(find);
@@ -325,14 +327,33 @@ export const npLibPatches = [
   },
 ];
 
+// Bộ hẹn giờ không bị bóp khi tab bị che (hen-gio.js): chèn ngay sau dòng mở closure / mở hàm, từ đó mọi setTimeout, setInterval,
+// clearTimeout, clearInterval bên trong dùng bản này. Tệp gốc không đổi.
+const HEN_GIO = readFileSync(new URL('./hen-gio.js', import.meta.url), 'utf8');
+const MO_CLOSURE = '\n(() => {\n';
+export function addTimers(src, open, name) {
+  return replaceExact(src, open, open + HEN_GIO, 1, 'hen-gio/' + name);
+}
+
 export function buildNpLib(src) {
+  src = addTimers(src, MO_CLOSURE, 'np-lib');
   for (const p of npLibPatches) src = p.apply(src);
   return src;
 }
 
+/** bộ điền chạy trong từng khung của trang */
+export function buildFiller(src) {
+  return addTimers(src, MO_CLOSURE, 'filler');
+}
+
+/** hàm điền ô khó: bộ chạy nền gửi cả thân hàm vào trang nên bộ hẹn giờ phải nằm trong thân hàm */
+export function buildPageSetter(src) {
+  return addTimers(src, 'var vbdlisPageSetter = async function (items) {\n', 'page-setter');
+}
+
 /** Áp mọi bản vá rồi chèn lớp nối vào cuối closure. */
 export function buildEngine(panelSrc, bridgeSrc) {
-  let src = panelSrc;
+  let src = addTimers(panelSrc, MO_CLOSURE, 'panel');
   for (const p of patches) src = p.apply(src);
   const tail = src.lastIndexOf('})();');
   if (tail < 0 || src.slice(tail + 5).trim()) throw new Error('Không thấy dấu đóng closure của panel.js');
