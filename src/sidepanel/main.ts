@@ -32,6 +32,7 @@ import { panelIncog } from '../shared/window';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
+import { hienLyDo } from '../shared/ly-do';
 import type { TimeMap } from '../shared/timing';
 import type { Opts, ScanQEntry, StageRec, Tb } from '../shared/types';
 
@@ -83,6 +84,11 @@ const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ic = (name: string): string => `<svg><use href="#i-${name}"/></svg>`;
 const pad = (n: number) => String(n).padStart(2, '0');
+/** câu lỗi thật của lần chạy làm TB này tạm hoãn (ghi cùng lúc với dấu hoãn, chậm nhất 2 phút trước đó) */
+function loiMoi(id: string | null | undefined, r: StageRec): string {
+  const e = id != null ? S.err[id] : null;
+  return e && r && r.hoan && e.at >= r.hoan.at - 120000 ? e.text : '';
+}
 /** giờ:phút nếu trong ngày, không thì ngày/tháng */
 function hm(ts: unknown): string {
   const n = Number(ts) || 0;
@@ -411,8 +417,9 @@ function hosoHtml(): string {
   let askCard = '';
   const lines = followsEngine(id) ? askLines(l) : [];
   if (vm.hoan || ask || lines.some((x) => x.acts && x.acts.length)) {
-    const why = vm.hoan && id != null && S.err[id] && r.hoan && S.err[id].at >= r.hoan.at - 120000 ? `<div class="ln bad">${esc(S.err[id].text)}</div>` : '';
-    const lyDo = (vm.hoan && r.hoan && r.hoan.lyDo ? `<div class="ln">${esc(r.hoan.lyDo)}</div>` : '') + why;
+    const ly = vm.hoan && r.hoan ? hienLyDo(r.hoan.lyDo, loiMoi(id, r)) : { text: '', gop: false };
+    const loi = vm.hoan && !ly.gop ? hienLyDo('', loiMoi(id, r)).text : '';
+    const lyDo = (ly.text ? `<div class="ln">${esc(ly.text)}</div>` : '') + (loi ? `<div class="ln bad">${esc(loi)}</div>` : '');
     const body = lyDo + linesHtml(lines);
     askCard = `<div class="ask-card in"><div class="h">${ic(vm.hoan ? 'pause' : 'alert')}${vm.hoan ? 'Tạm hoãn' : 'Cần bạn'}</div>${body ? `<div class="lines">${body}</div>` : ''}</div>`;
   }
@@ -478,7 +485,7 @@ function listHtml(): string {
         return r.hoan ? '<i class="a"></i>' : err ? '<i class="e"></i>' : started(r) ? '<i class="n"></i>' : '<i></i>';
       }).join('');
       const n = (tb.thua || []).length;
-      const tail = r.xong ? hm(r.xong) : r.hoan ? r.hoan.lyDo || 'Hoãn' : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
+      const tail = r.xong ? hm(r.xong) : r.hoan ? hienLyDo(r.hoan.lyDo, loiMoi(id, r)).text || 'Hoãn' : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
       const sub = [n ? `${n} thửa` : '', tail].filter(Boolean).join(' · ');
       return `<button class="item${id === cur ? ' cur' : ''}" data-a="tb" data-tb="${esc(id)}"><span class="no">${esc(id)}</span><span class="nm">${esc(whoOf(tb))}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mini">${bars}</span></button>`;
     })

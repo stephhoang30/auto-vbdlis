@@ -21,7 +21,7 @@
   const full = (m) => ({ tn: t(m + 40), cv: t(m + 38), don: t(m + 30), htClick: t(m + 29), ld: t(m + 28), kq: t(m + 12), quet: t(m + 8), trk: t(m + 5), tra: t(m + 1), xong: t(m) });
   const stage = {
     944: full(64),
-    945: { tn: t(90), cv: t(88), hoan: { at: t(80), lyDo: 'GCN biến động' } },
+    945: { tn: t(90), cv: t(88), hoan: { at: t(80), lyDo: '🤖 vướng ở bước “Hồ sơ đang mở” – xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn để 🤖 làm lại' } },
     946: full(41),
     947: full(22),
     948: { tn: t(9), cv: t(8), nhap: data[4].thua.slice(0, 9).map((x) => `${x.soTo}|${x.soThua}`) },
