@@ -14,7 +14,7 @@
     if (args.length && isScriptErr(args[0])) {
       const text = String(args[0]).normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 500);
       try {
-        console.warn('[VBDLIS Điền Nhanh] đã tự đóng hộp lỗi của trang:', text);
+        console.warn('[auto-vbdlis] đã tự đóng hộp lỗi của trang:', text);
       } catch (e) {}
       try {
         document.dispatchEvent(new CustomEvent('vdn-page-alert', { detail: text }));

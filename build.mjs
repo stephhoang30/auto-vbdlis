@@ -1,4 +1,4 @@
-// Build tiện ích ra dist/vbdlis-dien-nhanh-<bản>/ (thư mục nạp vào Chrome bằng "Tải tiện ích đã giải nén").
+// Build tiện ích ra dist/auto-vbdlis-<bản>/ (thư mục nạp vào Chrome bằng "Tải tiện ích đã giải nén").
 //   node build.mjs           build một lần
 //   node build.mjs --watch   build lại khi mã đổi
 //   node build.mjs --store   bỏ "key" khỏi manifest và đóng gói .zip để nộp Chrome Web Store
@@ -17,7 +17,7 @@ const watch = args.has('--watch');
 const preview = args.has('--preview');
 
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.src.json'), 'utf8'));
-const name = `vbdlis-dien-nhanh-${manifest.version}`;
+const name = `auto-vbdlis-${manifest.version}`;
 const out = join(root, 'dist', name);
 const p = (...s) => join(root, ...s);
 

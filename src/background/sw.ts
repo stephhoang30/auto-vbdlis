@@ -33,7 +33,7 @@ function capNotify(tabId: number, on: boolean) {
       chrome.notifications.create(CAP_ID + tabId, {
         type: 'basic',
         iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-        title: 'VBDLIS Điền Nhanh',
+        title: 'auto-vbdlis',
         message: 'Chờ xác thực',
         requireInteraction: true,
         priority: 2,

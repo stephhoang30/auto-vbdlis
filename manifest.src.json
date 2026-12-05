@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "VBDLIS Điền Nhanh",
+  "name": "auto-vbdlis",
   "version": "1.0.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqs4iYetltgjRK0rwS52LTV5ZYUYpzcUr880fDIahwFx+OVWtJn7dGMo57rto4kNuqjdBWcspAwrF+nF5bPz9BRRbol/biLq3B+mZObcC7ZyN31/y4gpDOqZaI1Hkm8q/xEcmdXjG9iRD62pHY7cm7aVl3WU7reR7yh3byXCW26RDv+EAmjCYURkxO0ywKVWolk269DADgRHDm7IbJ5tqE9GansD6skFwnM1j/j4KsMDPGWm4pK0FPQ+AxKllL3Pce4j+pr1FDcGxUobUvICkYS2V1xlkgA75/USSkfYCwZ5FLAXpG+4LC05V7qjbRMQxvRvuskQz8fDzluplkoMcAQIDAQAB",
   "description": "Điền nhanh hồ sơ trên VBDLIS từ dữ liệu Excel và theo dõi từng bước. Công cụ độc lập, không thuộc VBDLIS.",
@@ -9,7 +9,7 @@
   "host_permissions": ["https://bgi.mplis.gov.vn/*"],
   "background": { "service_worker": "background.js" },
   "action": {
-    "default_title": "VBDLIS Điền Nhanh",
+    "default_title": "auto-vbdlis",
     "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
   "side_panel": { "default_path": "sidepanel/index.html" },
