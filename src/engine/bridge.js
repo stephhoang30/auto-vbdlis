@@ -402,6 +402,18 @@
     const t = tl ? brToThua(tl) : '';
     return `${t ? t[0].toUpperCase() + t.slice(1) : 'Có thửa'} đã có GCN${gcn ? ' (' + gcn + ')' : ''}: VBDLIS hỏi chọn GCN biến động, chưa nhập thửa này`;
   }
+  // (theo bản gốc 1.22.23) VBDLIS không nhận thửa nào của TB (“Thửa đất đã tồn tại”: cửa sổ thửa đóng không lưu, lần này hoặc lần chạy trước)
+  // → trả danh sách “thửa/tờ” của các thửa bị từ chối. Còn thửa đã vào đơn, hoặc còn thửa bạn tự thêm (dữ liệu thiếu số thửa / số tờ) → null.
+  function brHetThua(items, skippedNow, noId) {
+    const thua = items.filter((it) => it.kind === 'thua');
+    const tuChoi = thua.filter((it) => skippedNow.has(it.key) || (it.sk && it.sk.kind === 'boQua'));
+    if (!tuChoi.length || noId) return null;
+    if (thua.some((it) => !it.sk && !skippedNow.has(it.key))) return null; // còn thửa đã vào đơn
+    return tuChoi.map((it) => `${it.t.soThua}/${it.t.soTo}`);
+  }
+  function brLyDoHetThua(list) {
+    return `Đơn không có thửa: VBDLIS không nhận ${list.map(brToThua).join(', ')}`;
+  }
 
   // --- ghi thao tác: bộ ghi cũ (recorder.js) bật / dừng từ bảng bên vì bảng cũ trên trang đã bị giấu ---
   const brRecOn = () => {

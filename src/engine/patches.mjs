@@ -217,7 +217,43 @@ export const patches = [
       );
     },
   },
+  {
+    name: 'het-thua',
+    // Theo bản gốc 1.22.23. Bản cũ: VBDLIS báo “Thửa đất đã tồn tại” thì bỏ qua thửa đó rồi vẫn bấm “Lưu thông tin đăng ký”, “Hoàn tất” kể cả khi
+    // đơn không còn thửa nào, hồ sơ đi tiếp mà không có thửa (Lục Nam 05/12, TB 1054: thửa còn nằm ở đơn gốc). Nay 🤖 gặp đơn không có thửa nào
+    // (mọi thửa của TB đều bị trang từ chối) thì tạm hoãn TB, không lưu đơn, làm TB khác. Còn ít nhất một thửa vào đơn: như cũ.
+    // Chạy tay (không 🤖) như cũ: người dùng tự quyết bấm Lưu.
+    apply: (src) =>
+      replaceExact(
+        src,
+        '      // 5 (Tự động hết). Mọi ô khớp, không thiếu dữ liệu',
+        HET_THUA + '      // 5 (Tự động hết). Mọi ô khớp, không thiếu dữ liệu',
+        1,
+        'het-thua'
+      ),
+  },
 ];
+
+// Đoạn chèn của bản vá het-thua (trước bước 5 của runDon)
+const HET_THUA = `      // (bản vá het-thua) đơn không có thửa nào → 🤖 tạm hoãn TB, không bấm “Lưu thông tin đăng ký”
+      {
+        const het = AUTO() ? brHetThua(items, skippedNow, noId.length) : null;
+        if (het) {
+          const id = String(tb.tb);
+          const lyDo1 = brGon(brLyDoHetThua(het));
+          const old = ((S.stage[id] || {}).hoan || {}).lyDo || '';
+          markStage(id, 'hoan', 'auto', { lyDo: old && !old.includes(lyDo1) ? old + ' · ' + lyDo1 : lyDo1 });
+          try {
+            await stageChain;
+          } catch (e) {}
+          S.cvLeave = { tb: id, at: Date.now(), now: 1 }; // 🤖 đóng cửa sổ của TB này (không lưu), làm TB khác
+          setEvt('⏸ TB ' + esc(id) + ' – ' + esc(whoOf(tb)) + ': ' + esc(lyDo1) + ' – 🤖 làm TB khác.', true);
+          const e = new Error(lyDo1 + ' → đã tạm hoãn TB ' + id + ' – 🤖 làm TB khác');
+          e.hoanSkip = true;
+          throw e;
+        }
+      }
+`;
 
 // Bước np-lib B_ontCln (chèn vào STEPS). a: { tong, ont, cln, thoiHan, nguonGoc, batBuoc }
 const NP_ONT_CLN = `    async B_ontCln(a, log) {
