@@ -28,6 +28,7 @@ import {
 import type { Cmd, CmdReply, Live, LiveAsk, LiveLine } from '../shared/protocol';
 import { liveKey } from '../shared/protocol';
 import { ldInFilter, ldMatch, ldView } from '../shared/ld';
+import { panelIncog } from '../shared/window';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
@@ -62,6 +63,7 @@ const S = {
   lives: {} as Record<string, Live>,
   live: null as Live | null,
   winId: -1,
+  winIncog: null as boolean | null, // cửa sổ chứa bảng là ẩn danh (null = chưa biết)
   activeTab: -1,
   pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
   pinCur: null as string | null,
@@ -105,7 +107,7 @@ function patch(el: Element | null, html: string) {
 }
 
 // ---------- trạng thái dùng chung ----------
-const incog = (): boolean => (S.live ? !!S.live.incog : !!(chrome.extension && chrome.extension.inIncognitoContext));
+const incog = (): boolean => panelIncog(S.winIncog, S.live ? !!S.live.incog : null, !!(chrome.extension && chrome.extension.inIncognitoContext));
 const kOpts = (): 'tbOpts' | 'tbOptsAn' => (incog() ? 'tbOptsAn' : 'tbOpts');
 const opts = (): Opts => (incog() ? S.optsAn : S.optsN);
 const isLd = (): boolean => opts().vaiTro === 'ld';
@@ -890,6 +892,7 @@ async function load() {
   try {
     const w = await chrome.windows.getCurrent();
     S.winId = w.id ?? -1;
+    S.winIncog = !!w.incognito;
     const [t] = await chrome.tabs.query({ active: true, windowId: S.winId });
     S.activeTab = t && t.id != null ? t.id : -1;
   } catch (e) {}
