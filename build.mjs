@@ -5,8 +5,8 @@
 //   node build.mjs --preview thêm dist/xem-thu/ – bảng bên chạy ngoài Chrome với dữ liệu bịa (dev/chrome-stub.js)
 import { build, context } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngine, buildFiller, buildNpLib, buildPageSetter } from './src/engine/patches.mjs';
 
@@ -18,7 +18,11 @@ const preview = args.has('--preview');
 
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.src.json'), 'utf8'));
 const name = `auto-vbdlis-${manifest.version}`;
-const out = join(root, 'dist', name);
+const final = join(root, 'dist', name);
+// Thư mục này thường đang được Chrome nạp và máy điền đang chạy: xoá trống rồi ghi lại thì trong lúc build tiện ích không đọc được tệp
+// (“Could not load file: 'filler.js'”, 05/12). Build một lần → dựng ở thư mục tạm rồi thay từng tệp (đổi tên, không có lúc nào thiếu tệp).
+// --watch ghi thẳng vào thư mục chính như cũ.
+const out = watch ? final : join(root, 'dist', `.dang-build-${process.pid}`);
 const p = (...s) => join(root, ...s);
 
 function copyStatic() {
@@ -48,29 +52,65 @@ const entries = [
   { ...common, entryPoints: [p('src/sidepanel/main.ts')], outfile: join(out, 'sidepanel/main.js'), format: 'iife' },
 ];
 
+/** mọi tệp dưới `dir` (đường dẫn tương đối) */
+function filesOf(dir) {
+  const list = [];
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const f = join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else list.push(relative(dir, f));
+    }
+  };
+  if (existsSync(dir)) walk(dir);
+  return list;
+}
+/** thay nội dung `to` bằng `from`: từng tệp được đổi tên đè lên tệp cũ, tệp thừa của bản trước xoá sau cùng */
+function swapInto(from, to) {
+  const fresh = filesOf(from);
+  for (const f of fresh) {
+    mkdirSync(dirname(join(to, f)), { recursive: true });
+    renameSync(join(from, f), join(to, f));
+  }
+  const keep = new Set(fresh);
+  for (const f of filesOf(to)) if (!keep.has(f)) rmSync(join(to, f));
+  rmSync(from, { recursive: true, force: true });
+}
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-copyStatic();
+try {
+  copyStatic();
+} catch (e) {
+  if (!watch) rmSync(out, { recursive: true, force: true }); // build hỏng: bản đang nạp trong Chrome giữ nguyên
+  throw e;
+}
 
 if (watch) {
   for (const e of entries) await (await context(e)).watch();
   console.log(`Đang theo dõi → ${out}`);
 } else {
-  for (const e of entries) await build(e);
+  try {
+    for (const e of entries) await build(e);
+  } catch (e) {
+    rmSync(out, { recursive: true, force: true }); // build hỏng: bản đang nạp trong Chrome giữ nguyên
+    throw e;
+  }
+  swapInto(out, final);
   if (store) {
     const zip = join(root, 'dist', `${name}.zip`);
     if (existsSync(zip)) rmSync(zip);
-    execFileSync('zip', ['-qr', zip, '.'], { cwd: out });
+    execFileSync('zip', ['-qr', zip, '.'], { cwd: final });
     console.log(`Gói nộp cửa hàng: ${zip}`);
   }
   if (preview) {
     const pv = join(root, 'dist', 'xem-thu');
     rmSync(pv, { recursive: true, force: true });
-    cpSync(join(out, 'sidepanel'), pv, { recursive: true });
+    cpSync(join(final, 'sidepanel'), pv, { recursive: true });
     cpSync(p('dev/chrome-stub.js'), join(pv, 'chrome-stub.js'));
     const html = readFileSync(join(pv, 'index.html'), 'utf8').replace('<script src="main.js">', '<script src="chrome-stub.js"></script>\n<script src="main.js">');
     writeFileSync(join(pv, 'index.html'), html);
     console.log(`Xem thử → ${join(pv, 'index.html')}`);
   }
-  console.log(`Xong → ${out}`);
+  console.log(`Xong → ${final}`);
 }
