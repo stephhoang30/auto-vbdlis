@@ -159,6 +159,52 @@ export const patches = [
       );
     },
   },
+  {
+    name: 'ly-do-gon',
+    // Lý do tạm hoãn (người dùng 05/12: “báo lỗi nội dung phải ngắn gọn chính xác, đúng điểm lỗi”, không icon). Bản cũ chỉ ghi
+    // “🤖 vướng ở bước “X” – xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn để 🤖 làm lại”, câu lỗi thật mất khi lần chạy sau xóa dòng báo.
+    // Nay: “X: câu lỗi thật” (brLyDo); mọi lý do máy tự ghi đi qua brGon (bỏ icon, lời dặn, số giấy tờ); thửa đã có GCN ghi rõ tờ, thửa,
+    // số GCN. Lý do bạn tự gõ giữ nguyên. Hàm brGon, brLyDo, brLyDoGcn ở bridge.js.
+    apply(src) {
+      src = replaceExact(src, '  const nsReason = (c) => {\n', '  const nsReason = (c, m) => {\n', 1, 'ly-do-gon/ham');
+      src = replaceExact(
+        src,
+        "    return `🤖 vướng ở bước “${t || 'tự động'}” – xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn để 🤖 làm lại`;\n",
+        '    return brLyDo(t, m);\n',
+        1,
+        'ly-do-gon/cau'
+      );
+      src = replaceExact(
+        src,
+        "              lyDo: e && e.actHtml ? nsReason(cur).replace(/ – xem dòng báo.*$/, ' – cần bạn xác nhận (đã bấm mà chưa rõ kết quả): chọn TB này, bấm ▶ để hiện nút trả lời') : nsReason(cur),\n",
+        "              lyDo: nsReason(cur, e && e.actHtml ? 'đã bấm nhưng chưa rõ kết quả, cần bạn xác nhận' : m),\n",
+        1,
+        'ly-do-gon/hoan'
+      );
+      src = replaceExact(src, '          why: nsReason(cur),\n', '          why: nsReason(cur, failMsg),\n', 1, 'ly-do-gon/giu');
+      src = replaceExact(
+        src,
+        "      s.hoan = { at: now, lyDo: (extra && extra.lyDo) || '', ",
+        "      s.hoan = { at: now, lyDo: by === 'auto' ? brGon((extra && extra.lyDo) || '') : (extra && extra.lyDo) || '', ",
+        1,
+        'ly-do-gon/ghi'
+      );
+      src = replaceExact(
+        src,
+        "      const lyDo1 = `Thửa biến động${tl ? ' ' + tl : ''}: đã có GCN${gcn ? ' (' + gcn + ')' : ''} – VBDLIS hỏi “Chọn giấy chứng nhận thực hiện biến động”, tiện ích không nhập thửa này; xem lại rồi bỏ tạm hoãn`;\n",
+        '      const lyDo1 = brGon(brLyDoGcn(tl, gcn)); // đúng chữ đã ghi (markStage cũng làm gọn) → old.includes(lyDo1) không ghi trùng\n',
+        1,
+        'ly-do-gon/gcn'
+      );
+      return replaceExact(
+        src,
+        "      markStage(id, 'hoan', 'auto', { lyDo: `🤖 đứng ở “${w.kind}” – đã tự làm tiếp ${RESUME_MAX} lần không xong; xem dòng báo của lần chạy, sửa xong bỏ tạm hoãn để 🤖 làm lại` });\n",
+        "      markStage(id, 'hoan', 'auto', { lyDo: `${h && h.why ? h.why : 'Đứng ở ' + w.kind}, tự làm lại ${RESUME_MAX} lần không qua` });\n",
+        1,
+        'ly-do-gon/lap'
+      );
+    },
+  },
 ];
 
 // Bước np-lib B_ontCln (chèn vào STEPS). a: { tong, ont, cln, thoiHan, nguonGoc, batBuoc }

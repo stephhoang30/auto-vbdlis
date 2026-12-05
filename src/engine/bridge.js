@@ -359,6 +359,50 @@
     if (!r || !r.ok) throw new Error('MĐSD ONT+CLN: ' + ((r && r.error) || 'không chạy được'));
   }
 
+  // --- lý do tạm hoãn ngắn, đúng chỗ lỗi (người dùng 05/12: “báo lỗi nội dung phải ngắn gọn chính xác, đúng điểm lỗi”, không icon,
+  // không “–”): “bước: câu lỗi thật”. Bỏ icon, lời dặn (“xem dòng báo…”, “sửa xong bỏ tạm hoãn…”, “bạn bấm…”), dãy số dài (số giấy tờ).
+  // Cùng luật với src/shared/ly-do.ts (bảng bên làm gọn lý do cũ). Chỉ khai báo function: markStage có thể gọi trước khi đoạn này chạy.
+  function brGon1(s) {
+    let t = String(s || '')
+      .replace(/[\u{1F000}-\u{1FAFF}\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    t = t.replace(/cần bạn xác nhận \(đã bấm mà chưa rõ kết quả\).*$/i, 'đã bấm nhưng chưa rõ kết quả');
+    t = t.replace(/^vướng ở bước “([^”]*)”/i, 'Dừng ở bước $1').replace(/^đứng ở “([^”]*)”/i, 'Đứng ở $1');
+    const dan = /^(xem |sửa xong|bạn |hãy |chọn TB|bấm |thả |gắn tay|kiểm tra lại|rồi |trả lời hộp|tiện ích |máy |làm TB khác)|bỏ tạm hoãn/i;
+    const ve = t
+      .split(/ – |; /)
+      .map((x) => x.trim().replace(/[\s.,;:]+$/, ''))
+      .filter((x) => x && !dan.test(x));
+    t = ve.join(', ').replace(/\d{9,}/g, '…').trim();
+    return t ? t[0].toUpperCase() + t.slice(1) : '';
+  }
+  function brGon(s) {
+    return String(s || '')
+      .split(' · ')
+      .map(brGon1)
+      .filter(Boolean)
+      .join(' · ');
+  }
+  // lý do khi 🤖 vướng ở một bước: tên bước (bỏ phần sau “: ”) + câu lỗi thật của lần chạy
+  function brLyDo(buoc, loi) {
+    const b = brGon1(String(buoc || '').split(': ')[0]);
+    const e = brGon(loi);
+    if (!e) return b ? `Dừng ở bước ${b}` : 'Dừng giữa chừng';
+    if (!b || norm(e).startsWith(norm(b))) return e;
+    return `${b}: ${/^[A-ZĐÀ-Ỹ][a-zđà-ỹ]/.test(e) ? e[0].toLowerCase() + e.slice(1) : e}`;
+  }
+  // “thửa/tờ” (khóa thửa “tờ|thửa” đảo lại, như bdGuard ghi) → chữ rõ “tờ … thửa …”
+  function brToThua(tl) {
+    const [so, to] = String(tl || '').split('/');
+    return to && so ? `tờ ${to} thửa ${so}` : String(tl || '');
+  }
+  // lý do tạm hoãn khi VBDLIS hỏi “Chọn giấy chứng nhận thực hiện biến động” (thửa đã có GCN)
+  function brLyDoGcn(tl, gcn) {
+    const t = tl ? brToThua(tl) : '';
+    return `${t ? t[0].toUpperCase() + t.slice(1) : 'Có thửa'} đã có GCN${gcn ? ' (' + gcn + ')' : ''}: VBDLIS hỏi chọn GCN biến động, chưa nhập thửa này`;
+  }
+
   // --- ghi thao tác: bộ ghi cũ (recorder.js) bật / dừng từ bảng bên vì bảng cũ trên trang đã bị giấu ---
   const brRecOn = () => {
     const b = root.querySelector('#rec');
