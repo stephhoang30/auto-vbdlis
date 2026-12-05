@@ -1,4 +1,4 @@
-// Các bản vá lên máy điền 1.0.3 (src/legacy/panel.js) lúc build.
+// Các bản vá lên máy điền 1.0.3 (src/legacy/panel.js, np-lib.js) lúc build.
 // Tệp gốc giữ nguyên từng chữ để đối chiếu; mọi thay đổi nằm ở đây, mỗi bản vá kiểm đúng số chỗ khớp.
 
 /** Thay đúng `count` chỗ, sai số chỗ thì dừng build. */
@@ -130,6 +130,40 @@ export const patches = [
       ),
   },
 ];
+
+/** Bản vá lên np-lib.js (bước riêng Lục Nam, chạy trong trang – world MAIN). */
+export const npLibPatches = [
+  {
+    name: 'np-doi-ban',
+    // np-lib nạp lại mỗi lần gọi nhưng bỏ qua nếu trang đã có bản cùng số → đổi số để bản vá có hiệu lực cả ở tab chưa F5.
+    apply: (src) => replaceExact(src, '  const VERSION = 35;', '  const VERSION = 36;', 1, 'np-doi-ban'),
+  },
+  {
+    name: 'dong-lich-sau-khi-dien',
+    // Nhập Phần 2 (05/12): điền Ngày sinh (Thông tin cá nhân của chủ hộ) → fill() focus ô → lịch jQuery UI của VBDLIS tự mở (showOn = focus).
+    // blur giả không đóng được lịch (chỉ đóng khi bấm chuột thật ra ngoài / Tab / Esc) → lịch nằm đè cửa sổ Nhập đơn tới khi người dùng bấm chuột.
+    // Nay điền xong ô có lịch thì đóng lịch bằng API của trang (chỉ đóng khi lịch đang mở cho chính ô đó).
+    apply: (src) =>
+      replaceExact(
+        src,
+        "  async function fill(el, v, { numeric = false, label = '' } = {}) {\n",
+        '  function hideDp(el) {\n' +
+          "    try { const $ = J(); if (el && $ && $.datepicker && $(el).hasClass('hasDatepicker')) $(el).datepicker('hide'); } catch (e) {}\n" +
+          '  }\n' +
+          '  async function fill(el, v, o) {\n' +
+          '    try { return await fillRaw(el, v, o); } finally { hideDp(el); }\n' +
+          '  }\n' +
+          "  async function fillRaw(el, v, { numeric = false, label = '' } = {}) {\n",
+        1,
+        'dong-lich-sau-khi-dien'
+      ),
+  },
+];
+
+export function buildNpLib(src) {
+  for (const p of npLibPatches) src = p.apply(src);
+  return src;
+}
 
 /** Áp mọi bản vá rồi chèn lớp nối vào cuối closure. */
 export function buildEngine(panelSrc, bridgeSrc) {
