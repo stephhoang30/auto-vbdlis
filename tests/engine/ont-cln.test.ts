@@ -122,7 +122,7 @@ describe('bản vá', () => {
 
   it('np-lib: có bước B_ontCln, đổi số bản để tab cũ nạp lại', () => {
     expect(np).toContain('async B_ontCln(a, log) {');
-    expect(np).toContain('const VERSION = 37;');
+    expect(np).toMatch(/const VERSION = '37-[0-9a-f]{8}';/);
     // bước mới nằm trong STEPS, trước B_ensureTicks
     expect(np.indexOf('async B_ontCln(')).toBeLessThan(np.indexOf('async B_ensureTicks('));
     expect(np.indexOf('async B_ontCln(')).toBeGreaterThan(np.indexOf('const STEPS = {'));

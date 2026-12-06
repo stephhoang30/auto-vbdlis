@@ -1,6 +1,7 @@
 // Các bản vá lên máy điền 1.0.3 (src/legacy/panel.js, np-lib.js) lúc build.
 // Tệp gốc giữ nguyên từng chữ để đối chiếu; mọi thay đổi nằm ở đây, mỗi bản vá kiểm đúng số chỗ khớp.
 
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 /** Thay đúng `count` chỗ, sai số chỗ thì dừng build. */
@@ -374,7 +375,9 @@ export function addTimers(src, open, name) {
 export function buildNpLib(src) {
   src = addTimers(src, MO_CLOSURE, 'np-lib');
   for (const p of npLibPatches) src = p.apply(src);
-  return src;
+  // (06/12) số bản kèm mã nội dung: sửa np-lib (a72447c, ae48811, a79bf14) mà quên đổi số thì tab chưa F5 vẫn chạy bản cũ sau khi tải lại tiện ích
+  const h = createHash('sha1').update(src).digest('hex').slice(0, 8);
+  return replaceExact(src, '  const VERSION = 37;', `  const VERSION = '37-${h}';`, 1, 'np-so-ban-theo-noi-dung');
 }
 
 /** bộ điền chạy trong từng khung của trang */
