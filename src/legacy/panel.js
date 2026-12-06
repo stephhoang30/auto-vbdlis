@@ -108,6 +108,8 @@
   const kAuto = () => (INCOG ? 'tbAutoTabAn' : 'tbAutoTab');
   const kOptsOther = () => (INCOG ? 'tbOpts' : 'tbOptsAn');
   const kMore = () => (INCOG ? 'tbAutoMoreAn' : 'tbAutoMore'); // nhiều tab (06/12): các tab Tự động phụ của cửa sổ này
+  // (07/12) TB phải làm lại (S.redo) – bản chung của mọi tab cùng phía (thường / ẩn danh), xem redoSet
+  const kRedo = () => (INCOG ? 'tbRedoAn' : 'tbRedo');
   // (1.0.3) tài khoản (Chuyên viên, Lãnh đạo, Người nhận bước 4) dùng chung hai cửa sổ: ô bên này đang trống thì lấy tài khoản cửa sổ kia
   // (04/12: ẩn danh chép tùy chọn thường lúc còn trống → lãnh đạo ⛔ “chưa có tài khoản nhận bước 4”). prev = tùy chọn cũ của cửa sổ kia:
   // chỉ lấy ô cửa sổ kia vừa đổi – ô bạn cố ý xóa ở bên này không bị điền lại mỗi lần bên kia đổi một tùy chọn khác
@@ -7768,6 +7770,17 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area !== 'local') return;
       if (ch.tbLease) S.lease = ch.tbLease.newValue || {};
+      // TB phải làm lại: tab khác thêm → thêm vào đây; tab khác bỏ (đã làm) → bỏ ở đây
+      if (ch[kRedo()]) {
+        const nv = (Array.isArray(ch[kRedo()].newValue) ? ch[kRedo()].newValue : []).map(String);
+        const ov = (Array.isArray(ch[kRedo()].oldValue) ? ch[kRedo()].oldValue : []).map(String);
+        const bo = ov.filter((x) => !nv.includes(x));
+        S.redo = [...new Set([...(S.redo || []).filter((x) => !bo.includes(x)), ...nv])];
+        try {
+          if (S.redo.length) sessionStorage.setItem(REDO_KEY, JSON.stringify(S.redo));
+          else sessionStorage.removeItem(REDO_KEY);
+        } catch (e) {}
+      }
       if (ch[kOpts()] || ch[kAuto()] || ch[kMore()]) {
         const wasAuto = AUTO();
         if (ch[kOpts()]) S.opts = { ...(ch[kOpts()].newValue || {}) };
@@ -12534,6 +12547,19 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (nx.length) sessionStorage.setItem(REDO_KEY, JSON.stringify(nx));
       else sessionStorage.removeItem(REDO_KEY);
     } catch (e) {}
+    // (07/12) cả bản chung ở chrome.storage.local: danh sách ở sessionStorage mất khi tab đóng (06/12 TB 1205 bỏ hoãn rồi tab đóng → không ai
+    // tiếp nhận); nhiều tab thì tab nào cũng thấy (giữ chỗ TB không cho hai tab làm cùng một TB)
+    try {
+      const k = kRedo();
+      store
+        .get(k)
+        .then((rr) => {
+          const cu = Array.isArray(rr[k]) ? rr[k].map(String) : [];
+          const moi = on ? [...new Set([...cu, String(id)])] : cu.filter((x) => x !== String(id));
+          if (moi.length !== cu.length) return store.set({ [k]: moi });
+        })
+        .catch(() => {});
+    } catch (e) {}
   }
   const stageSnap = (id) => JSON.stringify(S.stage[String(id)] || {});
   // TB đã chuyển lãnh đạo mà chưa Trả hồ sơ (kể cả đã đủ nhập đơn + lưu kho) – trừ TB bạn tự đánh dấu Xong
@@ -15523,7 +15549,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         INCOG = !!(w0 && w0.incognito);
       } catch (e) {}
     }
-    const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList', 'tbLease', kOpts(), kAuto(), kMore(), kOptsOther()]);
+    const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList', 'tbLease', kOpts(), kAuto(), kMore(), kOptsOther(), kRedo()]);
     // mẫu tab Trường: nhận ngay (trước các bước chờ – thay đổi từ tab khác đến sau đó không bị bản cũ đè); chuyển sang khóa bản 1.20
     S.tpl = r.tbTpl && typeof r.tbTpl === 'object' ? { ...r.tbTpl } : {};
     if (tplMigrateAll(S.tpl)) safeSet({ tbTpl: S.tpl });
@@ -15617,6 +15643,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const rd = JSON.parse(sessionStorage.getItem(REDO_KEY) || '[]');
         S.redo = Array.isArray(rd) ? rd.map(String) : [];
       } catch (e2) {}
+      // (07/12) cộng bản chung: TB tab khác / tab đã đóng để lại phải làm lại (06/12 TB 1205 bỏ hoãn ở tab đã đóng, không ai tiếp nhận)
+      const chung = Array.isArray(r[kRedo()]) ? r[kRedo()].map(String) : [];
+      S.redo = [...new Set([...(S.redo || []), ...chung])];
     } catch (e) {
       S.sweepSeen = {};
     }
