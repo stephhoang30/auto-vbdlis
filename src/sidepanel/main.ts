@@ -38,7 +38,7 @@ import { ldInFilter, ldMatch, ldView } from '../shared/ld';
 import { panelIncog } from '../shared/window';
 import type { GhimTt } from '../shared/ghim';
 import { liveBan, type CapNhat } from '../shared/cap-nhat';
-import { K_SOTAB, maxTabChay, type SoTab } from '../shared/lease';
+import { K_SOTAB, NHIEU_TAB_BAT, maxTabChay, type SoTab } from '../shared/lease';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
@@ -599,7 +599,7 @@ function caidatHtml(): string {
   const tabMax = maxTabChay(nav.deviceMemory, nav.hardwareConcurrency);
   const soCur = S.soTab === 'auto' ? 'auto' : String(Math.min(tabMax, Math.max(1, Number(S.soTab) || 1)));
   const soItems: [string, string][] = [['auto', 'Tự động'], ...Array.from({ length: tabMax }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
-  const soTabRow = tabMax < 2 ? '' : `<div class="set${soItems.length > 3 ? ' wide' : ''}"><span class="lb">Số tab chạy</span><span class="seg">${soItems.map(([v, t]) => `<button data-a="soTab" data-v="${v}" class="${soCur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
+  const soTabRow = !NHIEU_TAB_BAT || tabMax < 2 ? '' : `<div class="set${soItems.length > 3 ? ' wide' : ''}"><span class="lb">Số tab chạy</span><span class="seg">${soItems.map(([v, t]) => `<button data-a="soTab" data-v="${v}" class="${soCur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
   const acc = `<section class="grp"><h3>Tài khoản nhận</h3><div class="card rows">${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div></section>`;
   const auto = isLd()
     ? `<section class="grp"><h3>Tự động</h3><div class="card rows">${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`

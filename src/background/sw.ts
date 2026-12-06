@@ -8,7 +8,7 @@ import { boGhim, ghim, ghimTheo, initGhim, isGhim, moLaiGhim } from './ghim';
 import { noiTabDangMo } from './noi-tab';
 import { capNhatMoi, liveBan, nenTaiLai, type CapNhat } from '../shared/cap-nhat';
 import type { Live } from '../shared/protocol';
-import { K_LEASE, K_SOTAB, applyLease, claimMore, dropTab, maxTabChay, tabMuon, type LeaseMap } from '../shared/lease';
+import { K_LEASE, K_SOTAB, NHIEU_TAB_BAT, applyLease, claimMore, dropTab, maxTabChay, tabMuon, type LeaseMap } from '../shared/lease';
 
 declare function importScripts(...urls: string[]): void;
 declare const vbdlisPageSetter: (...a: any[]) => any;
@@ -168,7 +168,7 @@ async function dongBoTab(main: number, viec: number | null) {
     const st = await chrome.storage.local.get([K_SOTAB, K_MORE(an), kMain]);
     if (Number(st[kMain]) !== main) return; // chỉ tab chính quyết số tab
     const nav = navigator as Navigator & { deviceMemory?: number };
-    const want = tabMuon(st[K_SOTAB] == null ? 'auto' : st[K_SOTAB], viec, maxTabChay(nav.deviceMemory, nav.hardwareConcurrency));
+    const want = NHIEU_TAB_BAT ? tabMuon(st[K_SOTAB] == null ? 'auto' : st[K_SOTAB], viec, maxTabChay(nav.deviceMemory, nav.hardwareConcurrency)) : 1; // tắt: đóng dần tab phụ
     if (want == null) return;
     const open = new Set((await chrome.tabs.query({})).map((x) => x.id));
     const more = ((st[K_MORE(an)] as number[]) || []).filter((x) => open.has(x));

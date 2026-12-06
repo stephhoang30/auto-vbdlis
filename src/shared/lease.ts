@@ -13,6 +13,12 @@ export type LeaseMap = Record<string, Lease>;
 export const LEASE_MS = 120000;
 export const K_LEASE = 'tbLease';
 export const K_SOTAB = 'tbSoTab';
+/**
+ * (06/12 11h35) TẮT chạy nhiều tab cùng tài khoản: thử thật 5 tab cùng phiên damlv → 7 TB tạm hoãn trong vài phút, tab phụ đứng ở hộp
+ * “Thông báo” trống ở Nhập đơn. Máy chủ VBDLIS giữ trạng thái theo phiên (yêu cầu cùng phiên xếp hàng) nên các tab cùng phiên giẫm lên nhau.
+ * Bật lại khi mỗi tab có phiên đăng nhập riêng.
+ */
+export const NHIEU_TAB_BAT = false;
 export type SoTab = number | 'auto';
 
 /**
