@@ -3075,6 +3075,24 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         await sleep(800);
       }
     };
+    // (06/12, TB 1253) đã bấm “Thêm …” mà sau 15 giây cửa sổ chưa hiện: chờ thêm tới 75 giây (trước đây 30 giây – VBDLIS chậm vẫn chưa đủ, TB bị
+    // tạm hoãn). Trang hiện hộp “Thông báo” TRỐNG (máy chủ lỗi – cửa sổ sẽ không mở) → 🤖 Đồng ý rồi reopen() (bấm “Thêm” lại) MỘT lần
+    const waitLateWin = async (isWin, reopen) => {
+      let again = false;
+      for (let k = 0; k < 75; k++) {
+        stopIf();
+        await sleep(1000);
+        if (await isWin()) return true;
+        if (!again && AUTO() && (await act('answerDialog', { rules: [BLANK_DLG] })).some((x) => x.ok)) {
+          again = true;
+          log.push({ icon: '•', cls: 'muted', html: esc('Trang hiện hộp “Thông báo” trống (VBDLIS lỗi) – tiện ích bấm “Đồng ý”, bấm “Thêm” lại') });
+          show();
+          await sleep(1500);
+          await reopen();
+        }
+      }
+      return false;
+    };
     let qt = (tb && tb.quyTrinh) || XD().quyTrinh;
     let thua = (tb && tb.thua) || [];
     const allMode = S.opts.thuaTN === 'tatca';
@@ -3497,15 +3515,15 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           continue;
         }
         if (!pf.f && pf.late) {
-          // đã bấm “Thêm” nhưng cửa sổ hiện chậm → chờ thêm tối đa 30 giây rồi điền vào cửa sổ đó (không bấm Thêm lần 2)
+          // đã bấm “Thêm” nhưng cửa sổ hiện chậm → chờ thêm rồi điền vào cửa sổ đó (không bấm Thêm lần 2, trừ khi trang báo hộp trống)
           cur.wait('đã bấm “Thêm”, đang chờ cửa sổ hiện…');
-          let seen = false;
-          for (let k = 0; k < 30 && !seen; k++) {
-            stopIf();
-            await sleep(1000);
-            const tp = await topNow();
-            seen = !!tp && it.win.test(modalKey(tp));
-          }
+          const seen = await waitLateWin(
+            async () => {
+              const tp = await topNow();
+              return !!tp && it.win.test(modalKey(tp));
+            },
+            () => send({ type: 'vbdlis-ln-fill', ...tplMsg(it.kind, it.values) })
+          );
           if (!seen) throw new Error(pf.err);
           r = await send({ type: 'vbdlis-ln-fill', ...tplMsg(it.kind, it.values) });
           if (!r || !r.ok) throw new Error(friendly((r && r.error) || 'Không chạy được'));
@@ -6933,14 +6951,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           if (!r || !r.ok) throw new Error(friendly((r && r.error) || 'Không chạy được'));
           let pf = pickFrame(r, 'thua');
           if (!pf.f && pf.late) {
-            // đã bấm "Thêm thửa đất" nhưng cửa sổ hiện chậm → chờ thêm tối đa 30 giây rồi điền vào cửa sổ đó
+            // đã bấm "Thêm thửa đất" nhưng cửa sổ hiện chậm → chờ thêm rồi điền vào cửa sổ đó
             cur.wait('đã bấm “Thêm thửa đất”, đang chờ cửa sổ hiện…');
-            let seen = false;
-            for (let k = 0; k < 30 && !seen; k++) {
-              stopIf();
-              await sleep(1000);
-              seen = (await act('modalState')).some((x) => x.open && THUA_ADD.test(modalKey(x)));
-            }
+            const seen = await waitLateWin(
+              async () => (await act('modalState')).some((x) => x.open && THUA_ADD.test(modalKey(x))),
+              () => send({ type: 'vbdlis-ln-fill', ...tplMsg('thua', buildValues('thua', tb, i)) })
+            );
             if (!seen) throw new Error(pf.err);
             const r2 = await send({ type: 'vbdlis-ln-fill', ...tplMsg('thua', buildValues('thua', tb, i)) });
             if (!r2 || !r2.ok) throw new Error(friendly((r2 && r2.error) || 'Không chạy được'));

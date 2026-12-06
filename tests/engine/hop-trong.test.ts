@@ -73,6 +73,10 @@ describe('bỏ tạm hoãn không sót TB', () => {
     const S = { data, stage: { '1204': { xong: 1 }, '1246': { tn: 1 }, '1252': { tn: 1 }, '1253': { tn: 1 } }, autoHold: new Map([['1205', {}]]), redo: ['1205'] };
     expect(loadNextTodo(S, '1253')(true)).toBeNull();
   });
+  it('cửa sổ Thêm hiện chậm: cả bước đơn lẫn bước tiếp nhận chờ tới 75 giây, hộp trống thì bấm Thêm lại', () => {
+    expect(panel).toMatch(/const waitLateWin = async \(isWin, reopen\) => \{[\s\S]{0,200}k < 75/);
+    expect(panel.match(/await waitLateWin\(/g)?.length).toBe(2);
+  });
   it('nút Bỏ tạm hoãn đưa TB chưa chuyển lãnh đạo vào danh sách làm lại', () => {
     expect(panel).toMatch(/delete s0\.hoan;[\s\S]{0,400}if \(!s0\.ld\) redoSet\(id, true\);/);
   });
