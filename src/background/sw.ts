@@ -204,12 +204,14 @@ khiPhuDoi((sau) => {
     void chrome.tabs.remove(sau.tabId).catch(() => {});
   }
 });
-// bớt một tab chạy: thôi là tab Tự động (máy điền dừng lượt đang chạy), rảnh thì đóng
+// bớt một tab chạy: thôi là tab Tự động (máy điền dừng lượt đang chạy); tab chạy thêm tiện ích tự mở thì rảnh là đóng.
+// (07/12) tab bạn tự mở (tab chính cũ thành tab phụ, tab phụ kiểu cũ) KHÔNG đóng: trước đây bị đóng sau ≤ 60 giây (tab Chuyên viên mất 06/12)
 async function botTabChay(id: number, an: boolean) {
   await lanLuot(async () => {
     const m = ((await chrome.storage.local.get(K_MORE(an)))[K_MORE(an)] as number[]) || [];
     await chrome.storage.local.set({ [K_MORE(an)]: m.filter((x) => x !== id) });
   });
+  if (!(await phuOf(id))) return;
   let lan = 0;
   const thu = async () => {
     const live = (await chrome.storage.session.get(liveKey(id)))[liveKey(id)] as Live | undefined;

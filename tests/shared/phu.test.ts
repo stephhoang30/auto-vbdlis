@@ -105,6 +105,14 @@ describe('nối vào bộ chạy nền', () => {
     expect(sw).toMatch(/if \(ps\.some\(\(p\) => p\.st === 'dn' \|\| p\.st === 'cho'\)\) return;/);
     expect(sw).toMatch(/const want = NHIEU_TAB_BAT && !\(phanh && phanh\.on\) \? tabMuon\(/);
   });
+  it('bớt tab: chỉ đóng tab chạy thêm tiện ích tự mở, tab bạn mở (tab chính cũ) chỉ thôi là tab Tự động', () => {
+    expect(sw).toMatch(
+      /async function botTabChay\(id: number, an: boolean\) \{\s*await lanLuot\([\s\S]{0,260}m\.filter\(\(x\) => x !== id\) \}\);\s*\}\);\s*if \(!\(await phuOf\(id\)\)\) return;\s*let lan = 0;/
+    );
+    const body = sw.slice(sw.indexOf('async function botTabChay'), sw.indexOf('async function dongBoTab'));
+    expect(body.indexOf('phuOf(id)')).toBeGreaterThan(0);
+    expect(body.indexOf('phuOf(id)')).toBeLessThan(body.indexOf('chrome.tabs.remove(id)'));
+  });
   it('tab chạy thêm dùng tùy chọn theo tab chính, không bị coi là tab đã ghim', () => {
     expect(sw).toMatch(/async function ctxAn\([\s\S]{0,200}const p = await phuOf\(tab\.id\);\s*if \(p\) return p\.an;/);
     expect(sw).toMatch(/incognito: await ctxAn\(tab\)/);
