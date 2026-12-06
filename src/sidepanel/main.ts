@@ -129,7 +129,8 @@ function patch(el: Element | null, html: string) {
 const incog = (): boolean => panelIncog(S.winIncog, S.live ? !!S.live.incog : null, !!(chrome.extension && chrome.extension.inIncognitoContext), !!(S.live && S.live.ghim));
 const kOpts = (): 'tbOpts' | 'tbOptsAn' => (incog() ? 'tbOptsAn' : 'tbOpts');
 const opts = (): Opts => (incog() ? S.optsAn : S.optsN);
-const isLd = (): boolean => !S.xem && opts().vaiTro === 'ld';
+// (06/12) máy điền báo vai trò theo tài khoản đang đăng nhập ở tab (live.role) → tin cái đó trước tùy chọn chung của cửa sổ
+const isLd = (): boolean => !S.xem && (S.live && S.live.role ? S.live.role === 'ld' : opts().vaiTro === 'ld');
 const on = (k: keyof Opts, def: boolean): boolean => (def ? opts()[k] !== false : opts()[k] === true);
 
 function pickLive() {
