@@ -26,10 +26,9 @@ const ghimSan = Promise.all([initGhim(), initPhu()]).then(() => {}); // luật c
 // nhiều tab đang tắt hẳn → tab chạy thêm còn mở từ bản trước thì đóng ngay khi bộ chạy nền khởi động
 if (!NHIEU_TAB_BAT)
   void ghimSan.then(async () => {
-    for (const p of await dsPhu()) {
-      await chrome.storage.local.get(K_MORE(p.an)).then((st) => chrome.storage.local.set({ [K_MORE(p.an)]: ((st[K_MORE(p.an)] as number[]) || []).filter((x) => x !== p.tabId) }));
-      await chrome.tabs.remove(p.tabId).catch(() => {});
-    }
+    for (const p of await dsPhu()) await chrome.tabs.remove(p.tabId).catch(() => {});
+    // danh sách tab phụ để trống hẳn: số tab cũ còn sót trong đó làm máy điền tưởng đang chạy nhiều tab (xin giữ chỗ TB, tab lạ tự chạy)
+    await chrome.storage.local.set({ [K_MORE(false)]: [], [K_MORE(true)]: [] });
   });
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -400,7 +399,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       await lanLuot(async () => {
         const st = await chrome.storage.local.get([kMain, K_MORE(an)]);
         const old = st[kMain] == null ? null : Number(st[kMain]);
-        await chrome.storage.local.set({ [kMain]: tabId, [K_MORE(an)]: claimMore((st[K_MORE(an)] as number[]) || [], old, tabId) });
+        await chrome.storage.local.set({ [kMain]: tabId, [K_MORE(an)]: NHIEU_TAB_BAT ? claimMore((st[K_MORE(an)] as number[]) || [], old, tabId) : [] });
       });
       if (msg.cv) void dongBoTab(tabId, typeof msg.viec === 'number' ? msg.viec : null, typeof msg.hoan === 'number' ? msg.hoan : null);
       return { ok: true, tabId };
