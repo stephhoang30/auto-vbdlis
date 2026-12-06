@@ -3101,6 +3101,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (S.running || S.busy || (!tb && !S.scanQ.length && !tplSig && !isLd())) return;
     S.running = true;
     S.stopReq = false;
+    S.runTb = tb ? String(tb.tb) : ''; // TB đang chạy – nút trả lời của TB này lúc đang chạy thì xếp hàng (bamAct)
     S.viewWant = null; // lần chạy mới: lần “chạy theo” đang hoãn (lần trước) không còn đúng
     if (!fromAuto) S.cvLeave = null; // bạn bấm ▶ → 🤖 không tự đóng cửa sổ / rời trang vì lần tạm hoãn trước
     // 🤖 chạy mẫu tab Trường (hộp hỏi / cửa sổ có mẫu) lúc chuỗi đang dừng chờ bạn: GIỮ dấu chờ tự ghi nhận (S.armed), dòng báo, dấu “!”,
@@ -3132,6 +3133,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const rx = S.data.find((y) => String(y.tb) === sigTb(fromAuto));
       if (rx) {
         tb = rx;
+        S.runTb = String(tb.tb);
         stage3 = true;
         viewTb(rx); // TB ở trên chạy theo
       }
@@ -3245,6 +3247,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     // đổi sang TB khớp hồ sơ đang mở (chỉ trước khi ghi gì lên trang)
     const setTb = (x) => {
       tb = x;
+      S.runTb = String(tb.tb);
       qt = tb.quyTrinh || XD().quyTrinh;
       thua = tb.thua || [];
       // hồ sơ cũ (chặng 3, tìm ở danh sách…): không đổi con trỏ tiếp nhận – trang tải lại giữa chừng thì vẫn đúng TB tiếp nhận;
@@ -7591,6 +7594,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
     } finally {
       S.running = false;
+      S.runTb = '';
       S.listRun = false;
       S.stk = null;
       S.ldStk = null;
@@ -7663,6 +7667,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (tailOk && tailNeed !== '-') needYou(tailNeed || 'Xong – tới lượt bạn bấm Lưu');
       else if (failMsg && !/^Đã dừng theo yêu cầu/.test(failMsg)) needYou('Tiện ích dừng – xem bảng điền', 'bad');
       if (S.pendingData) adoptData(S.pendingData);
+      void bamTiep(); // nút bạn bấm lúc đang chạy → làm ngay, trước nhịp 🤖 chọn việc mới
     }
   }
 
@@ -8938,46 +8943,189 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (e.target.id === 'tbStage') {
       const tb = curTB();
       if (!tb || S.running) return renderTop();
-      const v = e.target.value;
-      const id = String(tb.tb);
-      const s0 = S.stage[id] || {};
-      if (v === 'hoan') {
-        // tạm hoãn: ghi lý do (vd. “chưa rõ chủ”, “trùng TB 1527”) để cuối đợt xem lại
-        const lyDo = prompt(`Lý do tạm hoãn TB ${tb.tb} (vd. chưa rõ chủ, chờ hỏi lại…) – lý do được lưu cả trong file sao lưu tiến độ, đừng ghi tên hay số CCCD:`, '');
-        if (lyDo === null) return renderTop(); // bấm Hủy → giữ trạng thái cũ
-        markStage(tb.tb, 'hoan', 'tay', { lyDo: lyDo.trim() });
-      } else if (v === 'tn') {
-        // ◐ Đã nhập nhưng chưa xong = đã chuyển lãnh đạo (ghi mốc chuyển lãnh đạo; bỏ dấu Xong / đã Trả hồ sơ nếu có – 🤖 làm lại chặng cuối)
-        S.stage[id] = s0.xong || s0.tra ? unXongTay(s0) : { ...s0 }; // TB chưa trả: giữ dấu đang Trả hồ sơ / không thấy
-        markStage(tb.tb, 'ld', 'tay');
-      } else if (v === 'chua' && (s0.tn || s0.don || s0.tnClick)) {
-        // ○ Chưa xong cho TB đã tiếp nhận: mặc định GIỮ dấu đã tiếp nhận / nhập đơn – tiện ích không tiếp nhận lại (tránh hồ sơ trùng)
-        if (
-          confirm(
-            `TB ${tb.tb} đã tiếp nhận${s0.tn ? ' lúc ' + fmtTime(s0.tn) : ''}. Đổi về “Chưa xong”: bỏ dấu đã chuyển lãnh đạo / xong / tạm hoãn, GIỮ dấu đã tiếp nhận, nhập đơn (tiện ích không tiếp nhận lại TB này). Đồng ý?`
-          )
-        ) {
-          const s = { ...s0 };
-          ['ld', 'ldBy', 'kq', 'trk', 'trkBy', 'tra', 'traBy', 'xong', 'xongBy', 'hoan', 'fwd', 'daDung', 'kd', 'traMiss', 'sot', 'dsNo', 'sotN', 'chk', 'chkTry', 'chkN'].forEach((k) => delete s[k]);
-          S.stage[id] = s;
-          if (S.chainTb && String(S.chainTb.tb) === id) setChainTb(null);
-          if (s.tn) redoSet(id, true); // (24/11) 🤖 tìm ở danh sách làm tiếp TB này (lượt tìm thường chỉ tìm TB ◐)
-          saveStage(id);
-          renderTop();
-        } else if (
-          confirm(
-            `Xóa HẾT dấu của TB ${tb.tb}, kể cả dấu đã tiếp nhận? Chỉ làm khi đánh dấu nhầm – tiện ích sẽ TIẾP NHẬN LẠI TB này (dễ tạo hồ sơ TRÙNG trên VBDLIS nếu hồ sơ đã có).`
-          )
-        )
-          markStage(tb.tb, 'chua', 'tay');
-        else return renderTop();
-      } else markStage(tb.tb, v, 'tay');
-      S.confirmTn = null;
-      S.confirmDon = null;
-      setStatus(`TB ${tb.tb}: đã đánh dấu tay “${STAGE_TEXT[showStage(tb)]}”.`);
+      doiTienDo(tb, e.target.value);
     }
   });
 
+  // đổi tiến độ tay của một TB (ô tiến độ của bảng / menu TB ở bảng bên). (07/12) lúc máy đang chạy: TB khác TB đang chạy thì đổi ngay (trước đây
+  // bảng bên báo “dừng trước đã” suốt lúc 🤖 chạy liên tục); chính TB đang chạy / hồ sơ đang mở thì vẫn phải dừng trước
+  const doiTienDoDuoc = (id) => !S.running || (String(id) !== S.runTb && !(S.chainTb && String(S.chainTb.tb) === String(id)));
+  function doiTienDo(tb, v) {
+    if (!tb || !doiTienDoDuoc(tb.tb)) return renderTop();
+    const id = String(tb.tb);
+    const s0 = S.stage[id] || {};
+    if (v === 'hoan') {
+      // tạm hoãn: ghi lý do (vd. “chưa rõ chủ”, “trùng TB 1527”) để cuối đợt xem lại
+      const lyDo = prompt(`Lý do tạm hoãn TB ${tb.tb} (vd. chưa rõ chủ, chờ hỏi lại…) – lý do được lưu cả trong file sao lưu tiến độ, đừng ghi tên hay số CCCD:`, '');
+      if (lyDo === null) return renderTop(); // bấm Hủy → giữ trạng thái cũ
+      markStage(tb.tb, 'hoan', 'tay', { lyDo: lyDo.trim() });
+    } else if (v === 'tn') {
+      // ◐ Đã nhập nhưng chưa xong = đã chuyển lãnh đạo (ghi mốc chuyển lãnh đạo; bỏ dấu Xong / đã Trả hồ sơ nếu có – 🤖 làm lại chặng cuối)
+      S.stage[id] = s0.xong || s0.tra ? unXongTay(s0) : { ...s0 }; // TB chưa trả: giữ dấu đang Trả hồ sơ / không thấy
+      markStage(tb.tb, 'ld', 'tay');
+    } else if (v === 'chua' && (s0.tn || s0.don || s0.tnClick)) {
+      // ○ Chưa xong cho TB đã tiếp nhận: mặc định GIỮ dấu đã tiếp nhận / nhập đơn – tiện ích không tiếp nhận lại (tránh hồ sơ trùng)
+      if (
+        confirm(
+          `TB ${tb.tb} đã tiếp nhận${s0.tn ? ' lúc ' + fmtTime(s0.tn) : ''}. Đổi về “Chưa xong”: bỏ dấu đã chuyển lãnh đạo / xong / tạm hoãn, GIỮ dấu đã tiếp nhận, nhập đơn (tiện ích không tiếp nhận lại TB này). Đồng ý?`
+        )
+      ) {
+        const s = { ...s0 };
+        ['ld', 'ldBy', 'kq', 'trk', 'trkBy', 'tra', 'traBy', 'xong', 'xongBy', 'hoan', 'fwd', 'daDung', 'kd', 'traMiss', 'sot', 'dsNo', 'sotN', 'chk', 'chkTry', 'chkN'].forEach((k) => delete s[k]);
+        S.stage[id] = s;
+        if (S.chainTb && String(S.chainTb.tb) === id) setChainTb(null);
+        if (s.tn) redoSet(id, true); // (24/11) 🤖 tìm ở danh sách làm tiếp TB này (lượt tìm thường chỉ tìm TB ◐)
+        saveStage(id);
+        renderTop();
+      } else if (
+        confirm(
+          `Xóa HẾT dấu của TB ${tb.tb}, kể cả dấu đã tiếp nhận? Chỉ làm khi đánh dấu nhầm – tiện ích sẽ TIẾP NHẬN LẠI TB này (dễ tạo hồ sơ TRÙNG trên VBDLIS nếu hồ sơ đã có).`
+        )
+      )
+        markStage(tb.tb, 'chua', 'tay');
+      else return renderTop();
+    } else markStage(tb.tb, v, 'tay');
+    // đang chạy TB khác: chỉ bỏ dấu xác nhận của chính TB này
+    for (const k of ['confirmTn', 'confirmDon']) if (!S.running || (S[k] && S[k].tb === id)) S[k] = null;
+    setStatus(`TB ${tb.tb}: đã đánh dấu tay “${STAGE_TEXT[showStage(tb)]}”.`);
+  }
+
+  // (07/12) nút trả lời trong dòng báo bấm lúc máy đang chạy trước đây bị bỏ qua im lặng – 🤖 chạy liên tục thì gần như lúc nào cũng đang chạy,
+  // bạn trả lời ở bảng bên mà TB vẫn ⏸. Nay: nút chỉ ghi tiến độ của TB khác TB đang chạy → ghi ngay (không đổi TB đang chọn; bỏ hoãn thì TB vào
+  // danh sách làm lại, 🤖 tự quay lại); nút của chính TB đang chạy, nút cần chạy TB, lúc đang điền → xếp hàng, làm ngay khi lượt đang chạy xong.
+  const BAM_NGAY = new Set(['markTn', 'markDon', 'markXong', 'markTra', 'unSot', 'hoanDup', 'markLd', 'unHoan']);
+  S.bamCho = [];
+  S.runTb = '';
+  function bamSau(d) {
+    const k = JSON.stringify(d);
+    if (!S.bamCho.some((x) => JSON.stringify(x) === k)) S.bamCho.push(d);
+    setStatus(`Đã nhận ${d.tb ? `TB ${d.tb}` : `hồ sơ ${d.ldredo}`} – làm sau lượt đang chạy.`);
+  }
+  // lượt chạy vừa xong (hoặc nhịp 1,5 giây) → làm các nút đã xếp hàng, trước khi 🤖 chọn việc mới
+  async function bamTiep() {
+    if (S.running || S.busy || !S.bamCho.length || bamTiep.dang) return;
+    if (!isAlive()) return void (S.bamCho = []);
+    bamTiep.dang = true;
+    try {
+      for (const d of S.bamCho.splice(0)) await (d.ldredo ? ldRedo(d.ldredo) : bamAct(d));
+    } catch (e) {
+    } finally {
+      bamTiep.dang = false;
+    }
+  }
+  setInterval(() => void bamTiep(), 1500);
+  function ldRedo(k) {
+    if (S.running || S.busy) return bamSau({ ldredo: k });
+    const x = S.ld.items[k] || {};
+    S.ld.items[k] = { so: x.so || k, st: 'cho', at: Date.now() };
+    S.ld.block = '';
+    S.autoFail.clear();
+    setSweepPause(false);
+    ldSave();
+    renderLd();
+    audioReady();
+    runAll();
+    return;
+  }
+  async function bamAct(d) {
+    const id = String(d.tb || '');
+    const a = d.act;
+    // đang chạy: TB khác TB đang chạy + nút chỉ ghi tiến độ → ghi ngay; còn lại (chính TB đang chạy, nút cần chạy TB, đang điền) → xếp hàng
+    if (S.busy || (S.running && (!id || !doiTienDoDuoc(id) || !BAM_NGAY.has(a)))) return bamSau(d);
+    if (!isAlive()) return setResult(`<div class="bad">✗ ${esc(DEAD_MSG)}</div>`);
+    if (!S.data.some((x) => String(x.tb) === id)) return setStatus(`Không còn TB ${id} trong dữ liệu.`, true);
+    dropHold(id); // bạn đã xem TB này → bộ theo dõi được tự chạy TB đó lại
+    if (a === 'markTn' || a === 'markDon' || a === 'markXong') {
+      if (a === 'markXong') markStage(id, 'xong', 'tay');
+      else markStage(id, a === 'markTn' ? 'tn' : 'don', 'tay', a === 'markDon' ? { lech: parseInt(d.lech || '0', 10) || 0 } : undefined);
+      setEvt(
+        `✓ Đã đánh dấu TB ${esc(id)} ${a === 'markTn' ? 'đã tiếp nhận (○ Chưa xong)' : a === 'markDon' ? (stageOf({ tb: id }) === 'xong' ? 'đã nhập đơn → ✓ xong (đã lưu kho hồ sơ quét từ trước)' : 'đã nhập đơn (vẫn ○ Chưa xong)') : '✓ xong'}.`
+      );
+      return;
+    }
+    if (a === 'markTra') {
+      // bạn đã kiểm tra trên VBDLIS: hồ sơ đã trả → ghi mốc Trả hồ sơ + ✓ Xong (bỏ dấu “đang Trả hồ sơ”)
+      markStage(id, 'tra', 'tay');
+      setEvt(`✓ Đã ghi nhận TB ${esc(id)}: đã <b>Trả hồ sơ</b> – <b>✓ Xong</b>.`);
+      return;
+    }
+    if (a === 'unSot') {
+      // bạn đã xem cảnh báo của lượt kiểm TB ✓ (hồ sơ trùng số / của TB khác / vẫn còn sau khi làm lại) → bỏ cảnh báo, giữ ✓
+      setMark(id, 'sot', null);
+      setEvt(`✓ Đã bỏ cảnh báo kiểm lại của TB ${esc(id)}.`);
+      return;
+    }
+    if (a === 'hoanDup') {
+      // TB chỉ còn thửa trùng → tạm hoãn để cuối đợt xem lại
+      markStage(id, 'hoan', 'tay', { lyDo: d.ly || 'trùng thửa' });
+      setEvt(`⏸ Đã tạm hoãn TB ${esc(id)} (${esc(d.ly || 'trùng thửa')}).`);
+      return;
+    }
+    if (a === 'markLd') {
+      // bạn đã kiểm tra trên VBDLIS: hồ sơ đã sang lãnh đạo → ghi nhận rồi làm tiếp (sang TB sau)
+      markStage(id, 'ld', 'tay');
+      setEvt(`✓ Đã ghi nhận TB ${esc(id)}: đã chuyển lãnh đạo – <b>◐ Đã nhập nhưng chưa xong</b>.`);
+    }
+    if (a === 'clearFwd') {
+      // bạn đã kiểm tra trên VBDLIS: chưa chuyển / chưa trả → bỏ dấu “đang chuyển” và mốc bước đó, chạy lại
+      const s0 = { ...(S.stage[id] || {}) };
+      const k = d.k || (s0.fwd && s0.fwd.k);
+      delete s0.fwd;
+      delete s0.traMiss;
+      if (k && s0[k] && s0[k + 'By'] !== 'tay') {
+        delete s0[k];
+        delete s0[k + 'By'];
+      }
+      // chưa trả → bỏ cả dấu ✓ Xong tiện ích tự ghi (dấu bạn đánh tay thì giữ)
+      if (k === 'tra' && s0.xong && s0.xongBy !== 'tay') {
+        delete s0.xong;
+        delete s0.xongBy;
+      }
+      if (Object.keys(s0).length) S.stage[id] = s0;
+      else delete S.stage[id];
+      await saveStage(id);
+      renderTop();
+    }
+    if (a === 'unskip') {
+      // mở lại các thửa đã bỏ qua của TB này rồi chạy lại
+      const s = { ...(S.stage[id] || {}) };
+      delete s.boQua;
+      if (Object.keys(s).length) S.stage[id] = s;
+      else delete S.stage[id];
+      saveStage(id);
+    }
+    // (24/11) TB đang ⏸ vì 🤖 hỏi bạn (lỗi kèm nút) – bạn bấm nút trả lời → bỏ tạm hoãn đó, chạy tiếp
+    if (['clearFwd', 'confirmTn', 'confirmDon', 'unskip'].includes(a) && ((S.stage[id] || {}).hoan || {}).ask) {
+      const sa = { ...(S.stage[id] || {}) };
+      delete sa.hoan;
+      if (Object.keys(sa).length) S.stage[id] = sa;
+      else delete S.stage[id];
+      await saveStage(id);
+      renderTop();
+    }
+    if (a === 'unHoan') {
+      // bỏ hoãn: chỉ xóa dấu hoãn, giữ tiến độ, thửa đã nhập, thửa bỏ qua
+      const s0 = { ...(S.stage[id] || {}) };
+      delete s0.hoan;
+      if (Object.keys(s0).length) S.stage[id] = s0;
+      else delete S.stage[id];
+      // (06/12, TB 1205 + 1244) bỏ hoãn mà lần chạy ngay sau đó không làm được TB này (đang ở màn hình khác, bỏ hoãn nhiều TB liền) → vẫn
+      // không sót: TB đã tiếp nhận thì 🤖 tìm ở danh sách làm lại, TB chưa tiếp nhận thì hết TB phía sau 🤖 quay lại tiếp nhận
+      if (!s0.ld) redoSet(id, true);
+      saveStage(id);
+      renderTop();
+    }
+    setSweepPause(false); // bạn bấm nút trong dòng báo → 🤖 làm tiếp như thường
+    if (S.running) {
+      // máy đang chạy TB khác: đã ghi xong; nút cần chạy TB (vd. lúc chờ lưu xong thì 🤖 vừa bắt đầu lượt mới) → làm sau lượt này
+      if (!BAM_NGAY.has(a)) bamSau(d);
+      return renderTop();
+    }
+    if (String((curTB() || {}).tb) !== id || String(S.recv) !== id) selectTb(id); // nút của TB khác → chọn TB đó trước (cả con trỏ – như trước)
+    if (a === 'confirmTn' || a === 'confirmDon') S[a] = { tb: id, at: Date.now() };
+    audioReady();
+    runAll();
+  }
   root.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b || b.closest('.dlg')) return;
@@ -9086,113 +9234,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       return;
     }
     if (b.dataset.ldredo) {
-      if (e.detail > 1 || S.running || S.busy) return;
-      const k = b.dataset.ldredo;
-      const x = S.ld.items[k] || {};
-      S.ld.items[k] = { so: x.so || k, st: 'cho', at: Date.now() };
-      S.ld.block = '';
-      S.autoFail.clear();
-      setSweepPause(false);
-      ldSave();
-      renderLd();
-      audioReady();
-      runAll();
-      return;
+      if (e.detail > 1) return;
+      return ldRedo(b.dataset.ldredo);
     }
     // nút trong dòng báo: bạn xác nhận rồi chạy tiếp / đánh dấu tiến độ bằng một bấm
     if (b.dataset.act) {
-      if (e.detail > 1 || S.running || S.busy) return;
-      if (!isAlive()) return setResult(`<div class="bad">✗ ${esc(DEAD_MSG)}</div>`);
-      const id = String(b.dataset.tb || '');
-      const a = b.dataset.act;
-      if (!S.data.some((x) => String(x.tb) === id)) return setStatus(`Không còn TB ${id} trong dữ liệu.`, true);
-      dropHold(id); // bạn đã xem TB này → bộ theo dõi được tự chạy TB đó lại
-      if (a === 'markTn' || a === 'markDon' || a === 'markXong') {
-        if (a === 'markXong') markStage(id, 'xong', 'tay');
-        else markStage(id, a === 'markTn' ? 'tn' : 'don', 'tay', a === 'markDon' ? { lech: parseInt(b.dataset.lech || '0', 10) || 0 } : undefined);
-        setEvt(
-          `✓ Đã đánh dấu TB ${esc(id)} ${a === 'markTn' ? 'đã tiếp nhận (○ Chưa xong)' : a === 'markDon' ? (stageOf({ tb: id }) === 'xong' ? 'đã nhập đơn → ✓ xong (đã lưu kho hồ sơ quét từ trước)' : 'đã nhập đơn (vẫn ○ Chưa xong)') : '✓ xong'}.`
-        );
-        return;
-      }
-      if (a === 'markTra') {
-        // bạn đã kiểm tra trên VBDLIS: hồ sơ đã trả → ghi mốc Trả hồ sơ + ✓ Xong (bỏ dấu “đang Trả hồ sơ”)
-        markStage(id, 'tra', 'tay');
-        setEvt(`✓ Đã ghi nhận TB ${esc(id)}: đã <b>Trả hồ sơ</b> – <b>✓ Xong</b>.`);
-        return;
-      }
-      if (a === 'unSot') {
-        // bạn đã xem cảnh báo của lượt kiểm TB ✓ (hồ sơ trùng số / của TB khác / vẫn còn sau khi làm lại) → bỏ cảnh báo, giữ ✓
-        setMark(id, 'sot', null);
-        setEvt(`✓ Đã bỏ cảnh báo kiểm lại của TB ${esc(id)}.`);
-        return;
-      }
-      if (a === 'hoanDup') {
-        // TB chỉ còn thửa trùng → tạm hoãn để cuối đợt xem lại
-        markStage(id, 'hoan', 'tay', { lyDo: b.dataset.ly || 'trùng thửa' });
-        setEvt(`⏸ Đã tạm hoãn TB ${esc(id)} (${esc(b.dataset.ly || 'trùng thửa')}).`);
-        return;
-      }
-      if (a === 'markLd') {
-        // bạn đã kiểm tra trên VBDLIS: hồ sơ đã sang lãnh đạo → ghi nhận rồi làm tiếp (sang TB sau)
-        markStage(id, 'ld', 'tay');
-        setEvt(`✓ Đã ghi nhận TB ${esc(id)}: đã chuyển lãnh đạo – <b>◐ Đã nhập nhưng chưa xong</b>.`);
-      }
-      if (a === 'clearFwd') {
-        // bạn đã kiểm tra trên VBDLIS: chưa chuyển / chưa trả → bỏ dấu “đang chuyển” và mốc bước đó, chạy lại
-        const s0 = { ...(S.stage[id] || {}) };
-        const k = b.dataset.k || (s0.fwd && s0.fwd.k);
-        delete s0.fwd;
-        delete s0.traMiss;
-        if (k && s0[k] && s0[k + 'By'] !== 'tay') {
-          delete s0[k];
-          delete s0[k + 'By'];
-        }
-        // chưa trả → bỏ cả dấu ✓ Xong tiện ích tự ghi (dấu bạn đánh tay thì giữ)
-        if (k === 'tra' && s0.xong && s0.xongBy !== 'tay') {
-          delete s0.xong;
-          delete s0.xongBy;
-        }
-        if (Object.keys(s0).length) S.stage[id] = s0;
-        else delete S.stage[id];
-        await saveStage(id);
-        renderTop();
-      }
-      if (a === 'unskip') {
-        // mở lại các thửa đã bỏ qua của TB này rồi chạy lại
-        const s = { ...(S.stage[id] || {}) };
-        delete s.boQua;
-        if (Object.keys(s).length) S.stage[id] = s;
-        else delete S.stage[id];
-        saveStage(id);
-      }
-      // (24/11) TB đang ⏸ vì 🤖 hỏi bạn (lỗi kèm nút) – bạn bấm nút trả lời → bỏ tạm hoãn đó, chạy tiếp
-      if (['clearFwd', 'confirmTn', 'confirmDon', 'unskip'].includes(a) && ((S.stage[id] || {}).hoan || {}).ask) {
-        const sa = { ...(S.stage[id] || {}) };
-        delete sa.hoan;
-        if (Object.keys(sa).length) S.stage[id] = sa;
-        else delete S.stage[id];
-        await saveStage(id);
-        renderTop();
-      }
-      if (String((curTB() || {}).tb) !== id || String(S.recv) !== id) selectTb(id); // nút của TB khác → chọn TB đó trước (cả con trỏ – như trước)
-      setSweepPause(false); // bạn bấm nút trong dòng báo → 🤖 làm tiếp như thường
-      if (a === 'confirmTn' || a === 'confirmDon') S[a] = { tb: id, at: Date.now() };
-      else if (a === 'unHoan') {
-        // bỏ hoãn: chỉ xóa dấu hoãn, giữ tiến độ, thửa đã nhập, thửa bỏ qua
-        const s0 = { ...(S.stage[id] || {}) };
-        delete s0.hoan;
-        if (Object.keys(s0).length) S.stage[id] = s0;
-        else delete S.stage[id];
-        // (06/12, TB 1205 + 1244) bỏ hoãn mà lần chạy ngay sau đó không làm được TB này (đang ở màn hình khác, bỏ hoãn nhiều TB liền) → vẫn
-        // không sót: TB đã tiếp nhận thì 🤖 tìm ở danh sách làm lại, TB chưa tiếp nhận thì hết TB phía sau 🤖 quay lại tiếp nhận
-        if (!s0.ld) redoSet(id, true);
-        saveStage(id);
-        renderTop();
-      }
-      audioReady();
-      runAll();
-      return;
+      if (e.detail > 1) return;
+      return bamAct({ ...b.dataset });
     }
     if (S.running && (b.dataset.tplfill || ['tplScan', 'tplFillNow'].includes(b.id))) {
       setStatus('Đang “Chạy cả TB” – bấm “■ Dừng” trước.', true);

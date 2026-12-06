@@ -621,7 +621,14 @@
         await brRec();
         return {};
       case 'stage': {
-        if (S.running) throw new Error('Đang chạy – dừng trước đã');
+        if (S.running) {
+          // (07/12) 🤖 đang chạy TB khác → đổi tiến độ TB này ngay, không đổi TB đang chọn
+          const tb = S.data.find((x) => String(x.tb) === String(m.tb));
+          if (!tb || !doiTienDoDuoc(tb.tb)) throw new Error('Đang chạy TB này – dừng trước đã');
+          brPre({ confirm: Array.isArray(m.confirm) ? m.confirm.slice() : [], prompt: typeof m.reason === 'string' ? m.reason : null });
+          doiTienDo(tb, String(m.v));
+          return {};
+        }
         if (m.tb != null && String(S.cur) !== String(m.tb)) {
           const sel = brEl('#tbSel');
           sel.value = String(m.tb);
