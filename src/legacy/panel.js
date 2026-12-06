@@ -2484,7 +2484,56 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const LM = () => !(S && S.opts && S.opts.lienMach === false);
   const LMt = (n, f) => (LM() ? f : n);
   const slowK = () => Math.max(1, speedK());
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms * speedK()));
+  // (07/12) đo chỗ máy điền tốn thời gian lúc Tự động chạy: ngủ cố định (sleep) và chờ điều kiện (waitUntil) cộng dồn theo chỗ gọi
+  // (dòng engine.js + tên hàm; bản engine.js ghi ở VDN_BAN, build giữ bản sao dist/engine-ban/<mã>.js để dò dòng). Gộp vào
+  // chrome.storage.local `vdnDo` mỗi 10 giây (trang đổi / tải lại không mất) + thuộc tính data-vdn-do của <html> để đọc từ trang.
+  const VDN_BAN = '__VDN_BAN__';
+  const DO = { chay: 0, ngu: {}, cho: {}, n: {}, tick: 0, ghi: 0, busy: false };
+  // sau = số khung giữa doCho và chỗ gọi cần ghi (sleep: 1; waitUntil qua xong: 2)
+  const doCho = (k, ms, sau = 1) => {
+    try {
+      if (!S || !S.running || !(ms > 0)) return;
+      const f = (new Error().stack || '').split('\n')[2 + sau] || '';
+      const m = /engine\.js:(\d+)/.exec(f);
+      const fn = /at (?:async )?([\w$.]+) \(/.exec(f);
+      const key = (m ? m[1] : '?') + (fn ? ' ' + fn[1] : '');
+      DO[k][key] = (DO[k][key] || 0) + ms;
+      DO.n[key] = (DO.n[key] || 0) + 1;
+    } catch (e) {}
+  };
+  setInterval(() => {
+    const now = Date.now();
+    if (S && S.running && DO.tick) DO.chay += Math.min(now - DO.tick, 5000);
+    DO.tick = now;
+    if (DO.busy || now - DO.ghi < 10000 || !DO.chay) return;
+    DO.ghi = now;
+    const d = { chay: DO.chay, ngu: DO.ngu, cho: DO.cho, n: DO.n };
+    DO.chay = 0;
+    DO.ngu = {};
+    DO.cho = {};
+    DO.n = {};
+    DO.busy = true;
+    try {
+      chrome.storage.local.get('vdnDo', (r) => {
+        DO.busy = false;
+        if (chrome.runtime.lastError) return;
+        const cu = r && r.vdnDo && r.vdnDo.ban === VDN_BAN ? r.vdnDo : { ban: VDN_BAN, tu: now, chay: 0, ngu: {}, cho: {}, n: {} };
+        const cong = (a, b) => {
+          for (const [x, v] of Object.entries(b)) a[x] = (a[x] || 0) + v;
+          return a;
+        };
+        const v = { ban: VDN_BAN, tu: cu.tu, at: now, chay: cu.chay + d.chay, ngu: cong({ ...cu.ngu }, d.ngu), cho: cong({ ...cu.cho }, d.cho), n: cong({ ...cu.n }, d.n) };
+        chrome.storage.local.set({ vdnDo: v });
+        try {
+          const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 30);
+          document.documentElement.setAttribute('data-vdn-do', JSON.stringify({ ban: v.ban, tu: v.tu, at: v.at, chay: v.chay, ngu: top(v.ngu), cho: top(v.cho), n: v.n }));
+        } catch (e) {}
+      });
+    } catch (e) {
+      DO.busy = false;
+    }
+  }, 1000);
+  const sleep = (ms) => (doCho('ngu', ms * speedK()), new Promise((r) => setTimeout(r, ms * speedK())));
   const normVal = (s) => String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
   // số thửa / số tờ: bỏ khoảng trắng, bỏ số 0 ở đầu ("05" = "5")
   const idNorm = (s) => {
@@ -9863,12 +9912,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // chờ tới khi cond() đúng (xem lại mỗi 250 ms); hết giờ → false; alive() ném lỗi khi bạn bấm Dừng
   const waitUntil = async (cond, ms, alive) => {
     const t0 = Date.now();
+    const xong = (v) => (doCho('cho', Date.now() - t0, 2), v);
     for (;;) {
-      if (!alive()) return false;
+      if (!alive()) return xong(false);
       try {
-        if (cond()) return true;
+        if (cond()) return xong(true);
       } catch (e) {}
-      if (Date.now() - t0 >= ms * slowK()) return false;
+      if (Date.now() - t0 >= ms * slowK()) return xong(false);
       await new Promise((r) => setTimeout(r, 250));
     }
   };

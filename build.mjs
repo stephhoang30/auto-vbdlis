@@ -31,7 +31,13 @@ function copyStatic() {
   if (store) delete manifest.key; // cửa hàng tự cấp mã tiện ích
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   // máy điền: mã 1.0.3 + bản vá + lớp nối
-  writeFileSync(join(out, 'engine.js'), buildEngine(readFileSync(p('src/legacy/panel.js'), 'utf8'), readFileSync(p('src/engine/bridge.js'), 'utf8')));
+  // bộ đo chỗ tốn thời gian ghi theo dòng engine.js: đánh mã bản + giữ bản sao để dò dòng (dist/engine-ban/<mã>.js)
+  let eng = buildEngine(readFileSync(p('src/legacy/panel.js'), 'utf8'), readFileSync(p('src/engine/bridge.js'), 'utf8'));
+  const ban = createHash('sha1').update(eng).digest('hex').slice(0, 12);
+  eng = eng.replace("'__VDN_BAN__'", JSON.stringify(ban));
+  writeFileSync(join(out, 'engine.js'), eng);
+  mkdirSync(join(root, 'dist', 'engine-ban'), { recursive: true });
+  writeFileSync(join(root, 'dist', 'engine-ban', `${ban}.js`), eng);
   writeFileSync(join(out, 'np-lib.js'), buildNpLib(readFileSync(p('src/legacy/np-lib.js'), 'utf8')));
   writeFileSync(join(out, 'filler.js'), buildFiller(readFileSync(p('src/legacy/filler.js'), 'utf8')));
   writeFileSync(join(out, 'page-setter.js'), buildPageSetter(readFileSync(p('src/legacy/page-setter.js'), 'utf8')));
