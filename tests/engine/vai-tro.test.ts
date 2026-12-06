@@ -73,3 +73,26 @@ describe('vai trò theo tài khoản', () => {
     expect(t.changes).toEqual([]);
   });
 });
+
+// (06/12) máy điền: vai trò theo tài khoản đăng nhập ở chính tab, không theo tùy chọn chung của cửa sổ
+const panel = readFileSync(new URL('../../src/legacy/panel.js', import.meta.url), 'utf8');
+function loadIsLd(user: string, opts: Record<string, unknown>) {
+  const a = panel.indexOf('  let roleAt = 0;');
+  const b = panel.indexOf('  const LD_BUOC_DEF');
+  const accNorm = (s: string) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  const document = { querySelector: (q: string) => (q === 'a.user-profile b' && user ? { textContent: user } : null) };
+  return new Function('S', 'document', 'accNorm', 'loginName', panel.slice(a, b) + '\nreturn isLd;')({ opts }, document, accNorm, () => '') as () => boolean;
+}
+describe('máy điền: vai trò theo tài khoản của tab', () => {
+  it('hai tab dùng chung tùy chọn (mất ghim): mỗi tab theo tài khoản của nó, không ghi đè nhau', () => {
+    const opts = { ...ACC, vaiTro: 'ld' };
+    expect(loadIsLd('bgi.damlv_lucnam', opts)()).toBe(false);
+    expect(loadIsLd('bgi.ducvc_lucnam', opts)()).toBe(true);
+    expect(opts.vaiTro).toBe('ld');
+  });
+  it('không đọc được tài khoản / tài khoản lạ / chưa đặt ô → theo tùy chọn như cũ', () => {
+    expect(loadIsLd('', { ...ACC, vaiTro: 'ld' })()).toBe(true);
+    expect(loadIsLd('bgi.khac', { ...ACC, vaiTro: 'cv' })()).toBe(false);
+    expect(loadIsLd('bgi.ducvc_lucnam', { ctCV: 'bgi.damlv_lucnam', vaiTro: 'cv' })()).toBe(false);
+  });
+});

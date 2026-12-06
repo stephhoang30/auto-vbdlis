@@ -12659,7 +12659,31 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // nhận bước 4 → Thực thi → kiểm tra hồ sơ đã rời bước lãnh đạo. Không cần dữ liệu TB. Bạn chọn 23/11: người nhận bước 4 = tài khoản
   // Chuyên viên (tab Biên nhận; ô riêng “Người nhận bước 4” để đổi); hồ sơ lỗi → kêu ting, làm hồ sơ khác, thử lại sau – tối đa 3 lần rồi
   // bỏ qua; ký duyệt = chỉ tích “Đã xử lý” rồi Chuyển tiếp (không ký số). Hết hồ sơ → 🤖 tải lại danh sách sau N giây (Chạy liên tục)
-  const isLd = () => S.opts.vaiTro === 'ld';
+  // (06/12) vai trò theo TÀI KHOẢN đang đăng nhập ở chính tab này (trùng ô Lãnh đạo → Lãnh đạo, trùng ô Chuyên viên → Chuyên viên), không đọc
+  // được tài khoản thì theo tùy chọn. Bản cũ chỉ theo tùy chọn chung của cửa sổ: tab Lãnh đạo mất ghim (tải lại tiện ích) là hai tab dùng
+  // chung một vai trò, bộ tự sửa vai trò ở hai tab ghi đè nhau mỗi 3 giây (“nhầm role”, Tự động bị tắt theo)
+  let roleAt = 0;
+  let roleAcc = '';
+  const accRole = () => {
+    const now = Date.now();
+    if (now - roleAt > 2000) {
+      roleAt = now;
+      try {
+        const b = document.querySelector('a.user-profile b');
+        roleAcc = accNorm((b && b.textContent) || '') || loginName();
+      } catch (e) {
+        roleAcc = '';
+      }
+    }
+    const ld = accNorm(S.opts.ctLD || '');
+    const cv = accNorm(S.opts.ctCV || '');
+    if (!roleAcc || !ld || !cv || ld === cv) return '';
+    return roleAcc === ld ? 'ld' : roleAcc === cv ? 'cv' : '';
+  };
+  const isLd = () => {
+    const r = accRole();
+    return r ? r === 'ld' : S.opts.vaiTro === 'ld';
+  };
   const LD_BUOC_DEF = 'Chuyên viên hoàn tất';
   const LD_MAX = 3; // một hồ sơ lỗi tối đa 3 lần rồi bỏ qua (như bản 0.9.3)
   const LD_KEY = 'vbdlis-ln-dien-nhanh-ld'; // sessionStorage của thẻ: dấu từng hồ sơ (giữ qua tải lại trang)
