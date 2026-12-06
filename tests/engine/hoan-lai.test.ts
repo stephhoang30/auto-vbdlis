@@ -37,10 +37,12 @@ describe('tự làm lại TB tạm hoãn', () => {
     expect(f({ hoan: { at: OLD, by: 'auto', lyDo: '' } }, NOW)).toBe(false);
     expect(f({}, NOW)).toBe(false);
   });
-  it('không tự làm lại TB đã bấm Lưu hồ sơ mà chưa chắc đã lưu (làm lại có thể tạo hồ sơ trùng)', () => {
-    expect(f({ tnClick: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'hộp báo trống' } }, NOW)).toBe(false);
-    expect(f({ hoan: { at: OLD, by: 'auto', lyDo: 'đã bấm Lưu hồ sơ, chưa thấy “Lưu hồ sơ thành công” – kiểm tra trên VBDLIS (hồ sơ có thể đã có)' } }, NOW)).toBe(false);
-    expect(f({ tnClick: OLD, tn: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'hộp báo trống' } }, NOW)).toBe(true); // đã có mốc tiếp nhận
+  it('TB đã bấm Lưu hồ sơ mà chưa rõ kết quả: làm lại được (máy tìm ở danh sách trước, không tiếp nhận lại ngay)', () => {
+    expect(f({ tnClick: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'hộp báo trống' } }, NOW)).toBe(true);
+    expect(f({ tnClick: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'đã bấm Lưu hồ sơ, chưa thấy “Lưu hồ sơ thành công” – kiểm tra trên VBDLIS (hồ sơ có thể đã có)' } }, NOW)).toBe(true);
+    expect(f({ tnClick: OLD, hoanLai: 2, hoan: { at: OLD, by: 'auto', lyDo: 'hộp báo trống' } }, NOW)).toBe(false);
+    // coi như đã tiếp nhận (chưa chắc) + dấu tnNgo, đưa vào danh sách tìm lại
+    expect(panel).toMatch(/if \(luuChuaRo\(s0\)\) \{[\s\S]{0,260}s0\.tnNgo = \{ click: s0\.tnClick, n: 0, at: 0 \};\s*s0\.tn = s0\.tnClick;\s*s0\.tnBy = 'suy';\s*delete s0\.tnClick;/);
   });
   it('không tự làm lại các lý do phải có người xem', () => {
     for (const lyDo of [
@@ -54,8 +56,8 @@ describe('tự làm lại TB tạm hoãn', () => {
   });
   it('làm lại như nút Bỏ tạm hoãn; tắt được ở Cài đặt; đánh dấu Chưa làm thì đếm lại từ đầu', () => {
     expect(panel).toMatch(/if \(S\.opts\.tuLaiHoan === false \|\| !userQuiet\(20000\)\) return;/);
-    expect(panel).toMatch(/s0\.hoanLai = \(s0\.hoanLai \|\| 0\) \+ 1;\s*S\.stage\[id\] = s0;\s*if \(!s0\.ld\) redoSet\(id, true\);/);
-    expect(panel).toMatch(/'ldUnk', 'hoanLai',\n/);
+    expect(panel).toMatch(/s0\.hoanLai = \(s0\.hoanLai \|\| 0\) \+ 1;[\s\S]{0,420}S\.stage\[id\] = s0;\s*if \(!s0\.ld\) redoSet\(id, true\);/);
+    expect(panel).toMatch(/'ldUnk', 'hoanLai', 'tnNgo',\n/);
     expect(panel).toMatch(/s\.hoan = \{ at: now, lyDo: \(extra && extra\.lyDo\) \|\| '', by: by \|\| '',/);
   });
 });
@@ -65,5 +67,51 @@ describe('TB còn hoãn mà máy không tự làm lại', () => {
     expect(panel).toMatch(/const hoanLaiDuoc = \(s, now\) => hoanLaiVi\(s, now\) === '';/);
     expect(panel).toMatch(/if \(sig !== hoanLaiSig\) \{\s*hoanLaiSig = sig;/);
     expect(panel).toMatch(/\.filter\(\(\[, vi\]\) => vi && vi !== 'khong-hoan' && vi !== 'chờ'\);/);
+  });
+});
+
+// traGone của panel.js: TB tiếp nhận chưa chắc (tnNgo) mà tìm không thấy hồ sơ
+describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sách', () => {
+  function make(stage: any, why = '') {
+    const a = panel.indexOf('  function traGone(x, r) {');
+    const b = panel.indexOf('    if (r && r.row) {', a);
+    if (a < 0 || b < a) throw new Error('không thấy traGone trong panel.js');
+    const S: any = { stage: { '7': stage } };
+    const W = { saved: 0, redo: [] as string[] };
+    const env = {
+      S,
+      setMark: (id: string, k: string, v: any) => {
+        const s = { ...S.stage[id] };
+        if (v == null) delete s[k];
+        else s[k] = v;
+        S.stage[id] = s;
+      },
+      goneWhy: () => why,
+      saveStage: () => W.saved++,
+      redoSet: (id: string, on: boolean) => on && W.redo.push(id),
+      renderTop: () => {},
+    };
+    const f = new Function(...Object.keys(env), panel.slice(a, b) + "\n return { k: 'tiep' }; }\n return traGone;")(...Object.values(env)) as (x: any, r: any) => { k: string; text?: string };
+    return { S, W, f };
+  }
+  const MISS = { none: true, fresh: true };
+  it('lần tìm chưa chắc → không đổi gì, lượt sau tìm lại', () => {
+    const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 0, at: 0 } }, 'danh sách chưa tải lại xong');
+    expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
+    expect(t.S.stage['7'].tnNgo.n).toBe(0);
+  });
+  it('không thấy hồ sơ lần 1 → tìm lại; lần 2 → bỏ mốc tiếp nhận, tiếp nhận lại (không bao giờ suy ra ✓ Xong)', () => {
+    const t = make({ tn: 1, tnBy: 'suy', hoanLai: 1, tnNgo: { click: 1, n: 0, at: 0 } });
+    expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
+    expect(t.S.stage['7'].tnNgo.n).toBe(1);
+    expect(t.S.stage['7'].tn).toBe(1);
+    expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
+    expect(t.S.stage['7']).toEqual({ hoanLai: 1 });
+    expect(t.W.redo).toEqual(['7']);
+  });
+  it('thấy hồ sơ → đã lưu: bỏ dấu chưa chắc, làm tiếp', () => {
+    const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: 5 } });
+    expect(t.f({ tb: 7 }, { row: {} }).k).toBe('tiep');
+    expect(t.S.stage['7']).toEqual({ tn: 1, tnBy: 'suy' });
   });
 });

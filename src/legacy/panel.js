@@ -347,7 +347,7 @@
     if (stage === 'chua') {
       [
         'tn', 'tnBy', 'don', 'donBy', 'lech', 'quet', 'quetBy', 'xong', 'xongBy', 'hoan', 'nhap', 'boQua', 'bienDong', 'tonTai',
-        'cv', 'cvBy', 'ld', 'ldBy', 'trk', 'trkBy', 'tra', 'traBy', 'fwd', 'tnClick', 'htClick', 'kq', 'daDung', 'kd', 'traMiss', 'sot', 'chk', 'chkTry', 'dsNo', 'sotN', 'chkN', 'ldUnk', 'hoanLai',
+        'cv', 'cvBy', 'ld', 'ldBy', 'trk', 'trkBy', 'tra', 'traBy', 'fwd', 'tnClick', 'htClick', 'kq', 'daDung', 'kd', 'traMiss', 'sot', 'chk', 'chkTry', 'dsNo', 'sotN', 'chkN', 'ldUnk', 'hoanLai', 'tnNgo',
       ].forEach((k) => delete s[k]);
     } else if (stage === 'hoan') {
       delete s.xong;
@@ -12654,6 +12654,25 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     const id = String(x.tb);
     const s = S.stage[id] || {};
     if (s.traMiss) setMark(id, 'traMiss', null); // dấu của bản trước (cần 2 lần tìm) – không dùng nữa
+    // (06/12) TB đã bấm Lưu hồ sơ chưa rõ kết quả, 🤖 tự làm lại (hoanLai): thấy hồ sơ = đã lưu → bỏ dấu, làm tiếp; KHÔNG thấy thì không được
+    // suy ra ✓ Xong (hồ sơ có thể chưa hề lưu) – 2 lần tìm chắc chắn không có (lần bấm Lưu đã cách ≥ 2 phút) → bỏ mốc tiếp nhận, 🤖 tiếp nhận lại
+    if (s.tnNgo && !(r && r.row)) {
+      const why = goneWhy(r);
+      if (why) return { k: 'wait', text: `chưa rõ hồ sơ đã lưu chưa (${why}) – lượt sau tìm lại` };
+      const n = (s.tnNgo.n || 0) + 1;
+      if (n < 2) {
+        setMark(id, 'tnNgo', { ...s.tnNgo, n, at: Date.now() });
+        return { k: 'wait', text: 'chưa thấy hồ sơ (lần 1/2) – 🤖 tìm lại lần nữa cho chắc' };
+      }
+      const s1 = { ...s };
+      ['tn', 'tnBy', 'tnNgo', 'tnClick'].forEach((k) => delete s1[k]);
+      S.stage[id] = s1;
+      saveStage(id);
+      redoSet(id, true); // TB đứng trước con trỏ tiếp nhận → 🤖 vẫn quay lại tiếp nhận
+      renderTop();
+      return { k: 'wait', text: '2 lần tìm chắc chắn không có hồ sơ → lần bấm Lưu hồ sơ trước chưa lưu, 🤖 tiếp nhận lại' };
+    }
+    if (s.tnNgo) setMark(id, 'tnNgo', null); // thấy hồ sơ = đã lưu
     if (r && r.row) {
       // hồ sơ còn trong danh sách của bạn → bỏ dấu “bạn đã đổi về ◐” / “bạn chuyển sang bước khác”
       if (s.dsNo) setMark(id, 'dsNo', null);
@@ -15101,7 +15120,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // nhiều hồ sơ cùng số biên nhận, chưa ký số, lỗi Cập nhật dữ liệu pháp lý)
   const HOAN_LAI_MAX = 2;
   const HOAN_LAI_MS = 2 * 60 * 1000;
-  const HOAN_KHONG_LAI = /luu ho so, chua thay|ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly/;
+  const HOAN_KHONG_LAI = /ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly/;
+  // TB đã bấm Lưu hồ sơ mà chưa thấy báo thành công (chưa có mốc tiếp nhận): 🤖 không tiếp nhận lại ngay mà TÌM số biên nhận ở Danh sách hồ sơ thụ lý
+  // – có hồ sơ thì làm tiếp, 2 lần tìm chắc chắn không có mới tiếp nhận lại (traGone, dấu tnNgo)
+  const luuChuaRo = (s) => !!s && !!s.tnClick && !s.tn;
   // vì sao TB tạm hoãn này 🤖 KHÔNG tự làm lại ('' = làm lại được)
   const hoanLaiVi = (s, now) =>
     !s || !s.hoan
@@ -15110,13 +15132,11 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         ? 'bạn tự hoãn'
         : s.hoan.ask
           ? 'chờ bạn trả lời'
-          : !s.hoan.lyDo
+          : !s.hoan.lyDo && !luuChuaRo(s)
             ? 'không ghi lý do'
-            : s.tnClick && !s.tn
-              ? 'đã bấm Lưu hồ sơ, chưa rõ kết quả'
-              : (s.hoanLai || 0) >= HOAN_LAI_MAX
+            : (s.hoanLai || 0) >= HOAN_LAI_MAX
                 ? `đã tự làm lại ${HOAN_LAI_MAX} lần`
-                : HOAN_KHONG_LAI.test(norm(s.hoan.lyDo))
+                : HOAN_KHONG_LAI.test(norm(s.hoan.lyDo || ''))
                   ? 'cần bạn xem'
                   : now - (s.hoan.at || 0) < HOAN_LAI_MS
                     ? 'chờ'
@@ -15131,6 +15151,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const s0 = { ...S.stage[id] };
       delete s0.hoan;
       s0.hoanLai = (s0.hoanLai || 0) + 1;
+      if (luuChuaRo(s0)) {
+        // coi như đã tiếp nhận (chưa chắc) để 🤖 tìm ở danh sách; traGone quyết: có hồ sơ → làm tiếp, không có → tiếp nhận lại
+        s0.tnNgo = { click: s0.tnClick, n: 0, at: 0 };
+        s0.tn = s0.tnClick;
+        s0.tnBy = 'suy';
+        delete s0.tnClick;
+      }
       S.stage[id] = s0;
       if (!s0.ld) redoSet(id, true); // như nút “Bỏ tạm hoãn”: TB đã tiếp nhận → 🤖 tìm ở danh sách làm lại, chưa tiếp nhận → tiếp nhận lại
       saveStage(id);
