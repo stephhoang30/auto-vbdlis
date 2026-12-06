@@ -80,7 +80,13 @@ export function buocDangNhap(status: number, url: string, location: string, buoc
     } catch (e) {
       return { k: 'loi', msg: 'địa chỉ chuyển hướng hỏng' };
     }
-    if (next.protocol !== 'https:' || !inGhimDomain(next.hostname)) return { k: 'loi', msg: 'chuyển ra ngoài VBDLIS' };
+    if (!inGhimDomain(next.hostname)) return { k: 'loi', msg: `chuyển ra ngoài VBDLIS (${next.hostname})` };
+    // máy chủ VBDLIS trả Location dạng http:// (cổng 80 chỉ có 301 sang https cùng địa chỉ) → đi thẳng https, cookie không qua đường trần
+    if (next.protocol === 'http:' && (!next.port || next.port === '80')) {
+      next.protocol = 'https:';
+      next.port = '';
+    }
+    if (next.protocol !== 'https:') return { k: 'loi', msg: `chuyển hướng lạ (${next.protocol}//${next.host})` };
     if (buoc >= 25) return { k: 'loi', msg: 'chuyển hướng lặp' };
     return { k: 'di', url: next.href };
   }

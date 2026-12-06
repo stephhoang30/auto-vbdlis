@@ -60,9 +60,14 @@ describe('dắt chuỗi đăng nhập của tab chạy thêm', () => {
     expect(buocDangNhap(302, 'https://bgi.mplis.gov.vn/dc/Account/Login', 'https://authen.mplis.gov.vn/oauth/authorize?x=1', 1)).toEqual({ k: 'di', url: 'https://authen.mplis.gov.vn/oauth/authorize?x=1' });
     expect(buocDangNhap(303, 'https://authen.mplis.gov.vn/login', HOME, 4)).toEqual({ k: 'di', url: HOME });
   });
-  it('không đi ra ngoài VBDLIS, không http, không lặp vô hạn', () => {
-    expect(buocDangNhap(302, HOME, 'https://example.com/x', 0).k).toBe('loi');
-    expect(buocDangNhap(302, HOME, 'http://bgi.mplis.gov.vn/dc', 0).k).toBe('loi');
+  it('máy chủ trả Location http:// (thử thật 06/12: bước đầu là http://bgi…/dc/Account/Login) → đi thẳng https', () => {
+    expect(buocDangNhap(302, HOME, 'http://bgi.mplis.gov.vn/dc/Account/Login?ReturnUrl=%2Fdc%2FHome%2FXuLyCongViec', 0)).toEqual({ k: 'di', url: 'https://bgi.mplis.gov.vn/dc/Account/Login?ReturnUrl=%2Fdc%2FHome%2FXuLyCongViec' });
+    expect(buocDangNhap(302, 'https://authen.mplis.gov.vn/oauth/authorize?x=1', 'http://bgi.mplis.gov.vn/dc/vi/Account/ExternalLoginCallback?code=abc', 3)).toEqual({ k: 'di', url: 'https://bgi.mplis.gov.vn/dc/vi/Account/ExternalLoginCallback?code=abc' });
+  });
+  it('không đi ra ngoài VBDLIS, không giao thức / cổng lạ, không lặp vô hạn', () => {
+    expect(buocDangNhap(302, HOME, 'https://example.com/x', 0)).toEqual({ k: 'loi', msg: 'chuyển ra ngoài VBDLIS (example.com)' });
+    expect(buocDangNhap(302, HOME, 'ftp://bgi.mplis.gov.vn/dc', 0).k).toBe('loi');
+    expect(buocDangNhap(302, HOME, 'http://bgi.mplis.gov.vn:8080/dc', 0).k).toBe('loi');
     expect(buocDangNhap(302, HOME, '/dc/Account/Login', 25).k).toBe('loi');
   });
   it('trang VBDLIS hiện ra → xong; trang đăng nhập hiện ra → chờ người dùng', () => {
