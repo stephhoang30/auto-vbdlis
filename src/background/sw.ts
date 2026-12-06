@@ -23,6 +23,14 @@ const liveKey = (tabId: number) => `live:${tabId}`;
 
 // ghim tài khoản vào tab (kho cookie riêng theo tab); nạp máy điền vào tab sau khi luật của tab đã ghim đặt lại xong
 const ghimSan = Promise.all([initGhim(), initPhu()]).then(() => {}); // luật cookie của tab đã ghim + các tab chạy thêm
+// nhiều tab đang tắt hẳn → tab chạy thêm còn mở từ bản trước thì đóng ngay khi bộ chạy nền khởi động
+if (!NHIEU_TAB_BAT)
+  void ghimSan.then(async () => {
+    for (const p of await dsPhu()) {
+      await chrome.storage.local.get(K_MORE(p.an)).then((st) => chrome.storage.local.set({ [K_MORE(p.an)]: ((st[K_MORE(p.an)] as number[]) || []).filter((x) => x !== p.tabId) }));
+      await chrome.tabs.remove(p.tabId).catch(() => {});
+    }
+  });
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});

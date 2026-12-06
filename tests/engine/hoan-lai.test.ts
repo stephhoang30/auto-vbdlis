@@ -72,11 +72,11 @@ describe('TB còn hoãn mà máy không tự làm lại', () => {
 
 // traGone của panel.js: TB tiếp nhận chưa chắc (tnNgo) mà tìm không thấy hồ sơ
 describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sách', () => {
-  function make(stage: any, why = '') {
+  function make(stage: any, why = '', lanh = true) {
     const a = panel.indexOf('  function traGone(x, r) {');
     const b = panel.indexOf('    if (r && r.row) {', a);
     if (a < 0 || b < a) throw new Error('không thấy traGone trong panel.js');
-    const S: any = { stage: { '7': stage } };
+    const S: any = { stage: { '7': stage }, dsThay: lanh ? Date.now() : 0 };
     const W = { saved: 0, redo: [] as string[] };
     const env = {
       S,
@@ -108,6 +108,12 @@ describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sá
     expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
     expect(t.S.stage['7']).toEqual({ hoanLai: 1 });
     expect(t.W.redo).toEqual(['7']);
+  });
+  it('danh sách 10 phút nay chưa tìm ra hồ sơ nào (phiên hỏng): không kết luận, không tiếp nhận lại', () => {
+    const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: 5 } }, '', false);
+    expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
+    expect(t.S.stage['7'].tn).toBe(1);
+    expect(t.W.redo).toEqual([]);
   });
   it('thấy hồ sơ → đã lưu: bỏ dấu chưa chắc, làm tiếp', () => {
     const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: 5 } });

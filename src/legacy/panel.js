@@ -12656,9 +12656,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (s.traMiss) setMark(id, 'traMiss', null); // dấu của bản trước (cần 2 lần tìm) – không dùng nữa
     // (06/12) TB đã bấm Lưu hồ sơ chưa rõ kết quả, 🤖 tự làm lại (hoanLai): thấy hồ sơ = đã lưu → bỏ dấu, làm tiếp; KHÔNG thấy thì không được
     // suy ra ✓ Xong (hồ sơ có thể chưa hề lưu) – 2 lần tìm chắc chắn không có (lần bấm Lưu đã cách ≥ 2 phút) → bỏ mốc tiếp nhận, 🤖 tiếp nhận lại
+    if (r && r.row) S.dsThay = Date.now(); // danh sách đang cho thấy hồ sơ = phiên làm việc lành
     if (s.tnNgo && !(r && r.row)) {
       const why = goneWhy(r);
       if (why) return { k: 'wait', text: `chưa rõ hồ sơ đã lưu chưa (${why}) – lượt sau tìm lại` };
+      // (06/12) phiên hỏng (lẫn tài khoản) thì MỌI lần tìm đều “không có hồ sơ” → chỉ kết luận khi 10 phút gần đây danh sách này có tìm thấy hồ sơ khác
+      if (!(Date.now() - (S.dsThay || 0) < 10 * 60 * 1000)) return { k: 'wait', text: 'chưa thấy hồ sơ, nhưng 10 phút nay danh sách chưa tìm ra hồ sơ nào khác – chưa kết luận' };
       const n = (s.tnNgo.n || 0) + 1;
       if (n < 2) {
         setMark(id, 'tnNgo', { ...s.tnNgo, n, at: Date.now() });
