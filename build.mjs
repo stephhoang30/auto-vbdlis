@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEngine, buildFiller, buildNpLib, buildPageSetter } from './src/engine/patches.mjs';
+import { banBuild } from './src/build/so-ban.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -86,7 +87,10 @@ function swapInto(from, to) {
   rmSync(from, { recursive: true, force: true });
 }
 
-/** (06/12) build.json = mã nội dung mọi tệp của bản: build lại mà mã không đổi thì tiện ích không tự tải lại */
+/**
+ * (06/12) build.json = mã nội dung mọi tệp của bản: build lại mà mã không đổi thì tiện ích không tự tải lại.
+ * (07/12) mã tính trên manifest chưa đóng số bản, rồi mới đóng số bản (src/build/so-ban.mjs) vào manifest.json.
+ */
 function writeBuildId(dir) {
   const h = createHash('sha1');
   for (const f of filesOf(dir).filter((x) => x !== 'build.json').sort()) {
@@ -94,8 +98,19 @@ function writeBuildId(dir) {
     h.update(readFileSync(join(dir, f)));
   }
   const id = h.digest('hex').slice(0, 12);
+  const doc = (f) => {
+    try {
+      return JSON.parse(readFileSync(join(final, f), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const mf = doc('manifest.json');
+  const cu = mf && { id: (doc('build.json') || {}).id, version: mf.version, version_name: mf.version_name };
+  const ban = banBuild(id, cu, new Date(), Number(String(manifest.version).split('.')[0]) || 1);
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, ...ban }, null, 2) + '\n');
   writeFileSync(join(dir, 'build.json'), JSON.stringify({ id, at: new Date().toISOString() }) + '\n');
-  return id;
+  return `${id} · bản ${ban.version} (${ban.version_name})`;
 }
 
 rmSync(out, { recursive: true, force: true });
