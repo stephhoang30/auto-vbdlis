@@ -15102,16 +15102,27 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const HOAN_LAI_MAX = 2;
   const HOAN_LAI_MS = 2 * 60 * 1000;
   const HOAN_KHONG_LAI = /luu ho so, chua thay|ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly/;
-  const hoanLaiDuoc = (s, now) =>
-    !!s &&
-    !!s.hoan &&
-    s.hoan.by !== 'tay' &&
-    !s.hoan.ask &&
-    !!s.hoan.lyDo &&
-    !(s.tnClick && !s.tn) &&
-    (s.hoanLai || 0) < HOAN_LAI_MAX &&
-    now - (s.hoan.at || 0) >= HOAN_LAI_MS &&
-    !HOAN_KHONG_LAI.test(norm(s.hoan.lyDo));
+  // vì sao TB tạm hoãn này 🤖 KHÔNG tự làm lại ('' = làm lại được)
+  const hoanLaiVi = (s, now) =>
+    !s || !s.hoan
+      ? 'khong-hoan'
+      : s.hoan.by === 'tay'
+        ? 'bạn tự hoãn'
+        : s.hoan.ask
+          ? 'chờ bạn trả lời'
+          : !s.hoan.lyDo
+            ? 'không ghi lý do'
+            : s.tnClick && !s.tn
+              ? 'đã bấm Lưu hồ sơ, chưa rõ kết quả'
+              : (s.hoanLai || 0) >= HOAN_LAI_MAX
+                ? `đã tự làm lại ${HOAN_LAI_MAX} lần`
+                : HOAN_KHONG_LAI.test(norm(s.hoan.lyDo))
+                  ? 'cần bạn xem'
+                  : now - (s.hoan.at || 0) < HOAN_LAI_MS
+                    ? 'chờ'
+                    : '';
+  const hoanLaiDuoc = (s, now) => hoanLaiVi(s, now) === '';
+  let hoanLaiSig = '';
   function hoanLai(now) {
     if (S.opts.tuLaiHoan === false || !userQuiet(20000)) return;
     const ds = S.data.filter((x) => hoanLaiDuoc(S.stage[String(x.tb)], now) && !leasedOther(x.tb));
@@ -15121,11 +15132,22 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       delete s0.hoan;
       s0.hoanLai = (s0.hoanLai || 0) + 1;
       S.stage[id] = s0;
-      if (!s0.ld) redoSet(id, true); // như nút “Bỏ tạm hoãn”: TB đã tiếp nhận → 🤖 tìm ở danh sách làm lại, chưa tiếp nhận → tiếp nhận sau các TB phía sau
+      if (!s0.ld) redoSet(id, true); // như nút “Bỏ tạm hoãn”: TB đã tiếp nhận → 🤖 tìm ở danh sách làm lại, chưa tiếp nhận → tiếp nhận lại
       saveStage(id);
       log0(`🤖 TB ${id}: tự làm lại sau tạm hoãn (lần ${s0.hoanLai}/${HOAN_LAI_MAX})`);
     }
     if (ds.length) renderTop();
+    // TB còn hoãn mà 🤖 không tự làm lại: ghi một dòng mỗi khi danh sách đổi (để biết TB nào chờ bạn)
+    const con = S.data
+      .map((x) => [String(x.tb), hoanLaiVi(S.stage[String(x.tb)], now)])
+      .filter(([, vi]) => vi && vi !== 'khong-hoan' && vi !== 'chờ');
+    const sig = con.map(([id, vi]) => `${id}:${vi}`).join('#');
+    if (sig !== hoanLaiSig) {
+      hoanLaiSig = sig;
+      const nhom = new Map();
+      for (const [id, vi] of con) nhom.set(vi, [...(nhom.get(vi) || []), id]);
+      if (con.length) log0(`⏸ ${con.length} TB tạm hoãn 🤖 không tự làm lại – ${[...nhom].map(([vi, ids]) => `${vi}: ${ids.join(', ')}`).join(' · ')}`);
+    }
   }
   async function holdRetry() {
     if (!AUTO() || isLd() || S.sweepPause || S.userStopAt) return;

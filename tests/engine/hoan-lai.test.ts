@@ -59,3 +59,11 @@ describe('tự làm lại TB tạm hoãn', () => {
     expect(panel).toMatch(/s\.hoan = \{ at: now, lyDo: \(extra && extra\.lyDo\) \|\| '', by: by \|\| '',/);
   });
 });
+
+describe('TB còn hoãn mà máy không tự làm lại', () => {
+  it('ghi một dòng gom theo lý do, chỉ khi danh sách đổi', () => {
+    expect(panel).toMatch(/const hoanLaiDuoc = \(s, now\) => hoanLaiVi\(s, now\) === '';/);
+    expect(panel).toMatch(/if \(sig !== hoanLaiSig\) \{\s*hoanLaiSig = sig;/);
+    expect(panel).toMatch(/\.filter\(\(\[, vi\]\) => vi && vi !== 'khong-hoan' && vi !== 'chờ'\);/);
+  });
+});
