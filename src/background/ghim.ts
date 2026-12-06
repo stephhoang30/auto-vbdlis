@@ -1,7 +1,10 @@
-// Ghim tài khoản vào tab (phần chạy nền): giữ kho cookie của tab đã ghim trong chrome.storage.session (chỉ trong bộ nhớ,
-// mất khi tắt Chrome / tải lại tiện ích), đặt luật declarativeNetRequest theo tab và cập nhật kho khi máy chủ đổi cookie.
+// Ghim tài khoản vào tab (phần chạy nền): giữ kho cookie của tab đã ghim, đặt luật declarativeNetRequest theo tab và cập nhật kho
+// khi máy chủ đổi cookie.
+// (06/12) kho + trạng thái lưu ở chrome.storage.local, bộ chạy nền khởi động là đặt lại luật. Bản cũ để ở storage.session (mất khi tải
+// lại tiện ích): mỗi lần tải lại tiện ích tab Lãnh đạo thành tab thường, dùng chung vai trò + phiên với tab Chuyên viên (“nhầm role”).
+// storage.session chỉ còn bản sao ghimTt (không cookie) cho bảng bên đọc.
 // Phần tính toán ở src/shared/ghim.ts.
-import { GHIM_DOMAIN, GHIM_RULE_BASE, GHIM_RULE_MAX, alive, applySetCookie, buildRules, fromChrome, inGhimDomain, isLoginRedirect, parseSetCookie, type GhimTt, type JarCookie } from '../shared/ghim';
+import { GHIM_DOMAIN, GHIM_RULE_BASE, GHIM_RULE_MAX, alive, applySetCookie, buildRules, fromChrome, inGhimDomain, isLoginRedirect, keepTabs, parseSetCookie, type GhimTt, type JarCookie } from '../shared/ghim';
 
 const VBDLIS = /^https:\/\/bgi\.mplis\.gov\.vn\//i;
 const HOME = 'https://bgi.mplis.gov.vn/dc/';
@@ -14,7 +17,7 @@ let jar: JarCookie[] = [];
 let ready: Promise<void> | null = null;
 function load(): Promise<void> {
   if (!ready)
-    ready = chrome.storage.session.get([K_TT, K_JAR]).then((r) => {
+    ready = chrome.storage.local.get([K_TT, K_JAR]).then((r) => {
       tt = (r[K_TT] as GhimTt) || null;
       jar = (r[K_JAR] as JarCookie[]) || [];
     });
@@ -33,12 +36,14 @@ function queue<T>(f: () => Promise<T>): Promise<T> {
 
 async function save() {
   if (!tt) {
+    await chrome.storage.local.remove([K_TT, K_JAR]);
     await chrome.storage.session.remove([K_TT, K_JAR]);
     return;
   }
   jar = alive(jar, Date.now());
   tt.n = jar.length;
-  await chrome.storage.session.set({ [K_TT]: tt, [K_JAR]: jar });
+  await chrome.storage.local.set({ [K_TT]: tt, [K_JAR]: jar });
+  await chrome.storage.session.set({ [K_TT]: tt });
 }
 async function applyRules() {
   const old = (await chrome.declarativeNetRequest.getSessionRules()).filter((r) => r.id >= GHIM_RULE_BASE && r.id <= GHIM_RULE_MAX).map((r) => r.id);
@@ -136,8 +141,24 @@ export function moLaiGhim(): Promise<GhimReply> {
   });
 }
 
+/** bộ chạy nền khởi động: đọc ghim đã lưu, bỏ tab đã đóng, đặt lại luật (tải lại tiện ích không còn làm mất ghim) */
+function restore(fresh: boolean) {
+  return queue(async () => {
+    await load();
+    if (!tt) return;
+    const urls = new Map<number, string>();
+    for (const t of await chrome.tabs.query({})) if (t.id != null) urls.set(t.id, t.url || t.pendingUrl || '');
+    tt = keepTabs(tt, urls, fresh);
+    await save();
+    await applyRules();
+  });
+}
+
 /** gọi một lần lúc bộ chạy nền khởi động (đăng ký nghe sự kiện) */
 export function initGhim() {
+  void restore(false);
+  // mở lại Chrome: số tab cấp lại từ đầu, tab cũ không còn → bỏ hết tab (giữ kho, bảng bên hiện “Mở lại tab”)
+  chrome.runtime.onStartup.addListener(() => void restore(true));
   chrome.tabs.onRemoved.addListener((tabId) => {
     void queue(async () => {
       await load();

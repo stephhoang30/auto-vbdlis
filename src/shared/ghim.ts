@@ -196,3 +196,14 @@ export function buildRules(tabIds: number[], jar: JarCookie[], now: number): Ghi
   }
   return rules;
 }
+
+/**
+ * (06/12) bộ chạy nền khởi động lại (tải lại tiện ích): ghim lưu ở chrome.storage.local nên còn, nhưng chỉ giữ các tab còn mở
+ * và đang ở VBDLIS (tab in / tải tệp đã đóng thì bỏ). `urls` = số tab → địa chỉ của các tab đang mở.
+ * Mở lại Chrome (`fresh`) thì số tab cấp lại từ đầu → bỏ hết, tab chính null (bảng bên hiện “Mở lại tab” mang kho cũ).
+ */
+export function keepTabs(tt: GhimTt, urls: Map<number, string>, fresh = false): GhimTt {
+  const ok = (id: number) => !fresh && /^https:\/\/[a-z0-9.-]*mplis\.gov\.vn\//i.test(urls.get(id) || '');
+  const tabs = tt.tabs.filter(ok);
+  return { ...tt, tabs, tabId: tt.tabId != null && ok(tt.tabId) ? tt.tabId : null };
+}

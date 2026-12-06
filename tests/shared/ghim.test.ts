@@ -1,6 +1,7 @@
 // Ghim tài khoản vào tab: kho cookie riêng của tab + luật declarativeNetRequest theo tab.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GHIM_RULE_BASE, alive, applySetCookie, buildRules, cookieHeader, fromChrome, inGhimDomain, isLoginRedirect, parseSetCookie, type JarCookie } from '../../src/shared/ghim';
+import { GHIM_RULE_BASE, alive, applySetCookie, buildRules, cookieHeader, fromChrome, inGhimDomain, isLoginRedirect, keepTabs, parseSetCookie, type JarCookie } from '../../src/shared/ghim';
 import { panelIncog } from '../../src/shared/window';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -173,5 +174,38 @@ describe('panelIncog với tab đã ghim', () => {
   });
   it('tab thường trong cùng cửa sổ: vẫn là thường', () => {
     expect(panelIncog(false, false, false, false)).toBe(false);
+  });
+});
+
+describe('keepTabs (bộ chạy nền khởi động lại, 06/12)', () => {
+  const tt = { tabId: 638, tabs: [638, 700], at: NOW, het: false, n: 3, doi: 0 };
+  it('tải lại tiện ích: giữ tab chính còn mở ở VBDLIS, bỏ tab in đã đóng', () => {
+    const urls = new Map([
+      [638, 'https://bgi.mplis.gov.vn/dc/Home/XuLyCongViec'],
+      [612, 'https://bgi.mplis.gov.vn/dc/TiepNhanHoSo'],
+    ]);
+    expect(keepTabs(tt, urls)).toEqual({ ...tt, tabs: [638], tabId: 638 });
+  });
+  it('tab cùng số mà không ở VBDLIS (số tab cấp lại) thì không mang kho', () => {
+    const urls = new Map([[638, 'https://www.google.com/']]);
+    expect(keepTabs(tt, urls)).toMatchObject({ tabs: [], tabId: null });
+  });
+  it('mở lại Chrome: bỏ hết tab, giữ kho (tab chính null)', () => {
+    const urls = new Map([[638, 'https://bgi.mplis.gov.vn/dc/']]);
+    expect(keepTabs(tt, urls, true)).toMatchObject({ tabs: [], tabId: null, n: 3 });
+  });
+});
+
+describe('ghim giữ qua lần tải lại tiện ích (06/12)', () => {
+  const bg = readFileSync(new URL('../../src/background/ghim.ts', import.meta.url), 'utf8');
+  it('kho + trạng thái lưu ở storage.local, storage.session chỉ có bản sao không cookie', () => {
+    expect(bg).toMatch(/chrome\.storage\.local\.get\(\[K_TT, K_JAR\]\)/);
+    expect(bg).toMatch(/chrome\.storage\.local\.set\(\{ \[K_TT\]: tt, \[K_JAR\]: jar \}\)/);
+    expect(bg).toMatch(/chrome\.storage\.session\.set\(\{ \[K_TT\]: tt \}\)/);
+    expect(bg).not.toMatch(/storage\.session\.set\(\{[^}]*K_JAR/);
+  });
+  it('bộ chạy nền khởi động là đặt lại luật; mở lại Chrome thì bỏ tab cũ', () => {
+    expect(bg).toMatch(/export function initGhim\(\) \{\s*void restore\(false\);\s*[^\n]*\n\s*chrome\.runtime\.onStartup\.addListener\(\(\) => void restore\(true\)\);/);
+    expect(bg).toMatch(/tt = keepTabs\(tt, urls, fresh\);\s*await save\(\);\s*await applyRules\(\);/);
   });
 });
