@@ -49,9 +49,15 @@ export function slotTrong(ds: Phu[]): number | null {
   return null;
 }
 
-/** cookie gieo cho tab chạy thêm: chỉ phần đăng nhập một lần – bỏ mọi cookie của bgi.mplis.gov.vn (phiên ứng dụng của tab chính) */
+/** cookie phiên làm việc của máy chủ (ASP.NET): máy chủ xếp hàng / giữ trạng thái theo cookie này, không theo lần đăng nhập */
+const PHIEN = /^asp\.net_sessionid$/i;
+
+/**
+ * cookie gieo cho tab chạy thêm: mọi cookie của tab chính (cùng lần đăng nhập – không hỏi mật khẩu) TRỪ cookie phiên làm việc →
+ * máy chủ cấp phiên làm việc mới cho tab này. (Thử thật 06/12: chỉ gieo cookie đăng nhập một lần thì trang đăng nhập vẫn hiện.)
+ */
 export function hatGiong(cookies: JarCookie[]): JarCookie[] {
-  return cookies.filter((c) => inGhimDomain(c.domain) && c.domain !== 'bgi.mplis.gov.vn' && !c.domain.endsWith('.bgi.mplis.gov.vn'));
+  return cookies.filter((c) => inGhimDomain(c.domain) && !PHIEN.test(c.name));
 }
 
 const LOGIN_PATH = /\/(account\/|signin|oauth\/|connect\/|login)/i;

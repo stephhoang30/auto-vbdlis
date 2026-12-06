@@ -33,9 +33,9 @@ describe('tab chạy thêm: kho cookie + mã luật riêng', () => {
     const khong = buildRules([7], [], NOW, { base: phuRuleBase(1) });
     expect(khong.some((x) => (x.action.responseHeaders || []).some((h) => h.header === 'location'))).toBe(false);
   });
-  it('gieo: chỉ cookie đăng nhập một lần, bỏ phiên bgi của tab chính', () => {
-    const seed = hatGiong([ck({ name: 'ASP.NET_SessionId' }), ck({ name: 'sso', domain: 'authen.mplis.gov.vn' }), ck({ name: 'all', domain: 'mplis.gov.vn', hostOnly: false }), ck({ name: 'x', domain: 'example.com' })]);
-    expect(seed.map((c) => c.name).sort()).toEqual(['all', 'sso']);
+  it('gieo: cùng lần đăng nhập với tab chính (không hỏi mật khẩu), bỏ cookie phiên làm việc để máy chủ cấp phiên mới', () => {
+    const seed = hatGiong([ck({ name: 'ASP.NET_SessionId' }), ck({ name: '.AspNet.ApplicationCookie' }), ck({ name: 'sso', domain: 'authen.mplis.gov.vn' }), ck({ name: 'all', domain: 'mplis.gov.vn', hostOnly: false }), ck({ name: 'x', domain: 'example.com' })]);
+    expect(seed.map((c) => c.name).sort()).toEqual(['.AspNet.ApplicationCookie', 'all', 'sso']);
   });
   it('ô trống nhỏ nhất, hết ô thì null', () => {
     expect(slotTrong([])).toBe(1);
@@ -108,6 +108,11 @@ describe('nối vào bộ chạy nền', () => {
   it('tab chạy thêm dùng tùy chọn theo tab chính, không bị coi là tab đã ghim', () => {
     expect(sw).toMatch(/async function ctxAn\([\s\S]{0,200}const p = await phuOf\(tab\.id\);\s*if \(p\) return p\.an;/);
     expect(sw).toMatch(/incognito: await ctxAn\(tab\)/);
+  });
+  it('cửa sổ chờ đăng nhập bị đóng → thôi mở lại tới khi chọn lại Số tab chạy', () => {
+    expect(bg).toMatch(/if \(p\.tabId === tabId && \(p\.st === 'dn' \|\| p\.st === 'cho'\)\) \{[\s\S]{0,120}onDoi\(\{ \.\.\.p, st: 'loi', msg: CAN_DN \}, p\);/);
+    expect(sw).toMatch(/dung: sau\.msg === CAN_DN/);
+    expect(sw).toMatch(/!\(loi && \(loi\.dung \|\| now - loi\.at < 5 \* 60 \* 1000\)\)/);
   });
   it('luật đặt xong mới mở địa chỉ; cookie gieo qua hatGiong; mỗi bước lưu kho + đặt luật rồi mới đi tiếp', () => {
     expect(bg).toMatch(/const seed = hatGiong\(await cookiesOf\(main\)\);/);

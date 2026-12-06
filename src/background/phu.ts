@@ -50,6 +50,8 @@ export async function phuOf(tabId: number | null | undefined): Promise<Phu | nul
   return phuCua(ds, tabId);
 }
 
+/** lý do “cần đăng nhập”: tab chạy thêm đóng với lý do này thì không tự mở lại (bộ chạy nền) */
+export const CAN_DN = 'Cần đăng nhập';
 let onDoi: ((sau: Phu, truoc: Phu) => void) | null = null;
 /** gọi khi một tab chạy thêm đổi trạng thái (vào được VBDLIS, cần đăng nhập, lỗi) */
 export function khiPhuDoi(f: (sau: Phu, truoc: Phu) => void) {
@@ -122,6 +124,11 @@ export function initPhu(): Promise<void> {
       ds = p.tabId === tabId ? ds.filter((x) => x.slot !== p.slot) : ds.map((x) => (x.slot === p.slot ? { ...x, tabs: x.tabs.filter((t) => t !== tabId) } : x));
       await save();
       await applyRules();
+      // cửa sổ đang chờ đăng nhập mà bị đóng → báo để thôi mở lại (không thì 20 giây sau lại bật cửa sổ đăng nhập)
+      if (p.tabId === tabId && (p.st === 'dn' || p.st === 'cho')) {
+        chrome.notifications.clear(NOTE_ID);
+        if (onDoi) onDoi({ ...p, st: 'loi', msg: CAN_DN }, p);
+      }
     });
   });
   // tab do tab chạy thêm mở ra (cửa sổ in, tải tệp…) dùng chung kho của nó
@@ -184,7 +191,7 @@ export function initPhu(): Promise<void> {
               sau = { ...p, st: 'dn', buoc: p.buoc + 1, msg: '' };
               di = b.url;
             } else if (b.k === 'xong') sau = { ...p, st: 'ok', okAt: now, msg: '' };
-            else if (b.k === 'cho') sau = p.st === 'cho' ? p : { ...p, st: 'cho', msg: 'Cần đăng nhập' };
+            else if (b.k === 'cho') sau = p.st === 'cho' ? p : { ...p, st: 'cho', msg: CAN_DN };
             else sau = { ...p, st: 'loi', msg: b.msg };
           } else if (p.st === 'ok' && isLoginRedirect(d.statusCode, location)) {
             // phiên của tab hết hạn → đăng nhập lại (đăng nhập một lần còn thì tự vào), quá 3 lần thì thôi

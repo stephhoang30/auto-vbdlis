@@ -5,7 +5,7 @@
 // Phần định tuyến `vbdlis-ln-*` giữ đúng hành vi của background.js bản 1.0.3.
 
 import { boGhim, ghim, initGhim, isGhim, moLaiGhim } from './ghim';
-import { dsPhu, initPhu, khiPhuDoi, moPhu, phuOf } from './phu';
+import { CAN_DN, dsPhu, initPhu, khiPhuDoi, moPhu, phuOf } from './phu';
 import { noiTabDangMo } from './noi-tab';
 import { capNhatMoi, liveBan, nenTaiLai, type CapNhat } from '../shared/cap-nhat';
 import type { Live } from '../shared/protocol';
@@ -138,7 +138,7 @@ khiPhuDoi((sau) => {
     });
   // không vào được VBDLIS → ghi lý do cho bảng bên, đóng tab đó; 5 phút sau mới thử mở lại (dongBoTab)
   if (sau.st === 'loi') {
-    void chrome.storage.session.set({ [K_PHU_LOI]: { at: Date.now(), msg: sau.msg } });
+    void chrome.storage.session.set({ [K_PHU_LOI]: { at: Date.now(), msg: sau.msg, dung: sau.msg === CAN_DN } }); // cần đăng nhập mà cửa sổ bị đóng → thôi hẳn tới khi chọn lại Số tab chạy
     void chrome.tabs.remove(sau.tabId).catch(() => {});
   }
 });
@@ -173,7 +173,7 @@ async function dongBoTab(main: number, viec: number | null, hoan: number | null)
     if (Number(st[kMain]) !== main) return; // chỉ tab chính quyết số tab
     const ses = await chrome.storage.session.get([K_PHANH, K_PHU_LOI]);
     let phanh = (ses[K_PHANH] as Phanh) || null;
-    const loi = ses[K_PHU_LOI] as { at: number } | undefined;
+    const loi = ses[K_PHU_LOI] as { at: number; dung?: boolean } | undefined;
     const now = Date.now();
     const open = new Set((await chrome.tabs.query({})).map((x) => x.id));
     const ps = (await dsPhu()).filter((p) => p.an === an && open.has(p.tabId));
@@ -201,7 +201,7 @@ async function dongBoTab(main: number, viec: number | null, hoan: number | null)
       return;
     }
     if (ps.some((p) => p.st === 'dn' || p.st === 'cho')) return; // một tab đang đăng nhập → chưa mở tab kế
-    if (okN < want - 1 && !(loi && now - loi.at < 5 * 60 * 1000)) {
+    if (okN < want - 1 && !(loi && (loi.dung || now - loi.at < 5 * 60 * 1000))) {
       dbAt = now;
       if (!phanh && hoan != null) await chrome.storage.session.set({ [K_PHANH]: { base: hoan, on: false, at: now } as Phanh });
       await themTabChay(t, an);
