@@ -828,10 +828,24 @@
       const resumed = !!hm;
       if (resumed) log.push('Cửa sổ Hộ gia đình còn mở từ lần trước – làm tiếp trong cửa sổ đó');
       else {
-        click(btn);
-        const item = await waitFor(() => { const x = btn.parentElement.querySelector(`.dropdown-menu a[data-value="${a.loaiChu}"]`); return vis(x) ? x : null; }, 5000, 100, 'menu Hộ gia đình');
-        click(item);
-        hm = await waitFor(() => topModal('mdlChiTietChuSuDung-'), 20000, 200, 'popup Hộ gia đình');
+        // (06/12 TB 1244, đơn 15 thửa) trang chậm / máy chủ lỗi: cửa sổ Hộ gia đình không mở, có khi hiện hộp “Thông báo” TRỐNG → Đồng ý rồi bấm
+        // lại Thêm → Hộ gia đình; tối đa 3 lần, mỗi lần chờ tới 40 giây (cửa sổ mở muộn thì lần sau thấy ngay, không bấm thêm)
+        const blankJc = () => { const j = openJc(); return j && !jcInfo(j).text && /thông báo/i.test(jcInfo(j).title || '') ? j : null; };
+        for (let k = 0; k < 3 && !hm; k++) {
+          hm = hgdOpen();
+          if (hm) break;
+          if (k) log.push(`Cửa sổ Hộ gia đình chưa mở – bấm lại Thêm → Hộ gia đình (lần ${k + 1})`);
+          click(btn);
+          const item = await waitFor(() => { const x = btn.parentElement.querySelector(`.dropdown-menu a[data-value="${a.loaiChu}"]`); return vis(x) ? x : null; }, 5000, 100, 'menu Hộ gia đình');
+          click(item);
+          const got = await waitFor(() => topModal('mdlChiTietChuSuDung-') || blankJc(), 40000, 200, 'popup Hộ gia đình').catch((e) => { if (k === 2 || !/^Hết thời gian chờ/.test(e.message || '')) throw e; return null; });
+          if (got && got.classList && got.classList.contains('jconfirm')) {
+            log.push('Trang hiện hộp “Thông báo” trống (VBDLIS lỗi) – ĐỒNG Ý');
+            await jcClick(got, 'ok');
+            await sleep(1500);
+          } else hm = got;
+        }
+        if (!hm) throw new Error('Hết thời gian chờ: popup Hộ gia đình');
         await sleep(700);
       }
       const tdpSel = q('select[name="toDanPhoId"]', hm);

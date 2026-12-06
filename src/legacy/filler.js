@@ -1109,6 +1109,14 @@
         const t = norm(msg.text);
         return { ...base, ok: !!sel && [...sel.options].some((o) => norm(o.text).includes(t) || String(o.value) === String(msg.text)) };
       }
+      case 'refireSelect': {
+        // (06/12) báo lại “đã đổi” cho ô chọn đang có giá trị (vd. Phường/Xã) → trang nạp lại danh sách phụ thuộc (Quy trình/Thủ tục) sau lần
+        // máy chủ lỗi. Không đổi giá trị
+        const sel = pageControl(msg.label, 'select');
+        if (!sel || sel.disabled || !sel.value) return { ...base, ok: false };
+        fire(sel, 'change');
+        return { ...base, ok: true };
+      }
       case 'qtRows': {
         // (Xã Lục Nam) bảng quy trình ở màn hình Tiếp nhận đã có dòng chưa – bảng ghi TÊN quy trình, không ghi mã
         // (BNI_XA_KH2959_DK_KCG) nên không dò theo chữ được; cách kiểm của tool Lục Nam cũ (#tblDanhSachQuyTrinh)

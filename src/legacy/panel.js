@@ -2562,7 +2562,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // quy trình”) – vai trò Chuyên viên, lần chạy do 🤖 tự bắt đầu: vướng ở MỘT TB → ⏸ tạm hoãn TB đó (lý do chung), đóng cửa sổ của TB đó, làm TB khác
   // lỗi CHUNG (mọi TB đều vướng) → vẫn dừng: chưa có dữ liệu, sai / chưa đặt tài khoản, trang không trả lời lệnh, tiện ích vừa tải lại,
   // không thấy ô tìm của danh sách, không cài được phần đưa file vào trang, bấm chuyển trang mà trang không chuyển
-  const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen/;
+  // (06/12) “trang chưa nạp danh sách quy trình” = máy chủ VBDLIS lỗi lúc nạp, không phải lỗi của TB → không tạm hoãn, 🤖 tải lại trang rồi làm lại
+  const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen|chua nap danh sach quy trinh/;
   // dừng vì BẠN (bấm ■ Dừng / tắt 🤖, vừa bấm – gõ trên trang, bạn chọn người khác ở cửa sổ chọn người, Chạy thử…) → không tạm hoãn TB
   const NS_USER = /^da dung theo yeu cau|ban vua bam|ban dang (thao tac|bam|go|tat|chon)|ban da chon|chay thu|trong cua so dang chon/;
   // lỗi chung không tự hết (tài khoản đăng nhập, chưa có dữ liệu / tài khoản trong cài đặt, tiện ích vừa tải lại) → 🤖 không tự chạy lại TB đó
@@ -2610,11 +2611,15 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // hộp CẢNH BÁO “HỒ SƠ CHƯA ĐÁP ỨNG LIÊN KẾT 3 KHỐI LIÊN KẾT KHÔNG GIAN – Thửa đất … không tồn tại dữ liệu không gian. Bạn có thật sự muốn
   // tiếp tục thực hiện kết ISO hay không?” (ĐỒNG Ý / KHÔNG) – bạn yêu cầu 24/11 (ảnh trang thật ở Kết ISO): “đồng ý và làm các bước bình thường”
   const LK3_DIALOGS = [{ re: 'lien ket 3 khoi.*tiep tuc', btn: ['Đồng ý', 'Có', 'OK'] }];
+  // (06/12, trang thật TB 1205 + 1246) hộp “THÔNG BÁO” TRỐNG của VBDLIS: mặt 😐, không một chữ nội dung, một nút ĐỒNG Ý – máy chủ lỗi mà không
+  // ghi gì (thường lúc nạp danh sách Quy trình / mở cửa sổ khi trang chậm). Không có gì để trả lời → Đồng ý, bước đang làm tự thử lại
+  const BLANK_DLG = { re: '^[^a-z0-9]*thong bao[^a-z0-9]*(dong y|ok|dong)[^a-z0-9]*$', btn: ['Đồng ý', 'OK', 'Đóng'], sole: true };
   // hộp hỏi của trang tiện ích được tự trả lời khi bật Tự động hết (chữ đã bỏ dấu)
   const AUTO_DIALOGS = [
     { re: 'cap nhat (lai )?dia chi tai san', btn: 'Đồng ý' },
     { re: 'giay to tuy than da ton tai', btn: 'Đồng ý' },
     ...LK3_DIALOGS,
+    BLANK_DLG,
   ];
   const DON_WIN_SRC = '^nhap don dang ky\\b';
   // hộp xác nhận ngay sau khi tiện ích bấm “Lưu hồ sơ” (VBDLIS thật, ảnh 22/11):
@@ -6787,10 +6792,51 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if ((await qtHas())) cur.skip('đã có trong bảng quy trình');
       else if (rp.quyTrinh.use === 'off') cur.skip('bỏ tích ở mẫu tab Trường – tiện ích không chọn (bạn chọn tay)');
       else {
-        for (let i = 0; i < 25; i++) {
-          // chờ trang nạp danh sách quy trình sau khi chọn Phường/Xã
-          if (anyOk(await act('selectHasOption', { label: 'Quy trình/Thủ tục', text: qtR }))) break;
-          await sleep(300);
+        // chờ trang nạp danh sách quy trình sau khi chọn Phường/Xã (n nhịp 300 ms)
+        const qtLoaded = async (n) => {
+          for (let i = 0; i < n; i++) {
+            if (anyOk(await act('selectHasOption', { label: 'Quy trình/Thủ tục', text: qtR }))) return true;
+            await sleep(300);
+          }
+          return false;
+        };
+        let loaded = await qtLoaded(25);
+        // (06/12, TB 1205 + 1246) máy chủ VBDLIS lỗi lúc nạp: trang hiện hộp “Thông báo” trống, danh sách quy trình trống mãi → đóng hộp
+        // (🤖: BLANK_DLG), báo lại “đã đổi” cho ô Phường/Xã để trang nạp lại danh sách (2 lần, mỗi lần chờ ~10 giây)
+        for (let k = 0; !loaded && k < 2; k++) {
+          stopIf();
+          await waitDialogs(cur);
+          cur.wait(`trang chưa nạp danh sách quy trình – chọn lại Phường/Xã cho trang nạp lại (lần ${k + 1})`);
+          for (const label of ['Phường/Xã', 'Phường/Xã/Thị trấn']) {
+            if (!anyOk(await act('refireSelect', { label }))) continue;
+            await send({ type: 'vbdlis-ln-select2', label });
+            break;
+          }
+          loaded = await qtLoaded(35);
+        }
+        if (!loaded) {
+          await waitDialogs(cur);
+          // vẫn trống → 🤖 tải lại trang (hồ sơ chưa lưu gì), TB này giữ chờ rồi làm lại (NS_GLOBAL – không tạm hoãn); một TB tải lại tối đa
+          // 3 lần trong 15 phút, quá thì dừng như lỗi thường (🤖 tạm hoãn TB đó)
+          const RK = 'vbdlis-ln-qt-reload';
+          let rl = null;
+          try {
+            rl = JSON.parse(sessionStorage.getItem(RK) || 'null');
+          } catch (e) {}
+          if (!rl || rl.tb !== String(tb.tb) || Date.now() - (rl.at || 0) > 15 * 60 * 1000) rl = { tb: String(tb.tb), n: 0, at: Date.now() };
+          if (AUTO() && fromAuto && rl.n < 3 && userQuiet(5000)) {
+            rl.n++;
+            try {
+              sessionStorage.setItem(RK, JSON.stringify(rl));
+            } catch (e) {}
+            setTimeout(() => {
+              try {
+                location.reload();
+              } catch (e) {}
+            }, 2000);
+            throw new Error(`trang chưa nạp danh sách quy trình (VBDLIS lỗi) – 🤖 tải lại trang, lát nữa làm lại TB ${tb.tb} (lần ${rl.n}/3)`);
+          }
+          throw new Error('danh sách Quy trình/Thủ tục vẫn trống sau khi chọn lại Phường/Xã (VBDLIS lỗi) – tải lại trang (F5) rồi bấm “▶ Chạy cả TB”');
         }
         mustFill(await fillSec('quyTrinh', { quyTrinh: qtR }, true));
         const added = async () => {
@@ -14335,7 +14381,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const kk = (dlg.keys || [])[j];
         return S.tpl[kk] && (S.tpl[kk].btns || []).some((b) => b.on);
       });
-      if (i === undefined) return null;
+      if (i === undefined) {
+        // (06/12, TB 1246) hộp “Thông báo” TRỐNG (máy chủ lỗi không ghi gì) hiện lúc 🤖 đang rảnh → bấm Đồng ý, làm tiếp (trước đây 🤖 đứng chờ bạn)
+        const bl = (await act('answerDialog', { rules: [BLANK_DLG] })).find((x) => x.ok);
+        if (bl) {
+          log0('🤖 trang hiện hộp “Thông báo” trống (VBDLIS lỗi, không ghi gì) – đã bấm “Đồng ý”, làm tiếp');
+          S.autoCool = Date.now() + 2500;
+          return '';
+        }
+        return null;
+      }
       return tplSigOf(S.tpl[dlg.keys[i]], (dlg.oids || [])[i] || '', 'tpl');
     }
     // vai trò Lãnh đạo: bộ theo dõi riêng (không tiếp nhận, không nhập đơn)
