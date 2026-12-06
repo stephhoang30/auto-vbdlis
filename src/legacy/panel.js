@@ -2571,6 +2571,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // không thấy ô tìm của danh sách, không cài được phần đưa file vào trang, bấm chuyển trang mà trang không chuyển
   // (06/12) “trang chưa nạp danh sách quy trình”, “danh sách tổ dân phố chưa tải” = máy chủ VBDLIS lỗi lúc nạp, không phải lỗi của TB → không tạm
   // hoãn, 🤖 chạy lại sau (quy trình: tải lại trang; tổ dân phố: np-lib đã đóng cửa sổ Hộ gia đình hỏng)
+  const DM_RELOAD = /bo nho danh muc vbdlis tren may hong.*da xoa/;
   const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen|chua nap danh sach quy trinh|danh sach to dan pho chua tai/;
   // dừng vì BẠN (bấm ■ Dừng / tắt 🤖, vừa bấm – gõ trên trang, bạn chọn người khác ở cửa sổ chọn người, Chạy thử…) → không tạm hoãn TB
   const NS_USER = /^da dung theo yeu cau|ban vua bam|ban dang (thao tac|bam|go|tat|chon)|ban da chon|chay thu|trong cua so dang chon/;
@@ -7480,6 +7481,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           glob: NS_GLOBAL.test(fm) && !NS_HARD.test(fm) ? 1 : 0, // lỗi chung (không cài được phần đưa file, không thấy ô tìm…) – không phải lỗi của TB
           why: nsReason(cur),
         });
+      }
+      // (06/12) máy điền vừa xóa bộ nhớ danh mục VBDLIS hỏng (0 tổ dân phố) → 🤖 tải lại trang cho trang nạp lại danh mục; TB giữ chờ (lỗi chung), lát làm lại
+      if (failMsg && fromAuto && AUTO() && DM_RELOAD.test(norm(failMsg)) && userQuiet(5000)) {
+        log0('🤖 bộ nhớ danh mục VBDLIS trên máy hỏng – đã xóa, tải lại trang cho trang nạp lại danh mục');
+        S.autoCool = Date.now() + 8000;
+        setTimeout(() => {
+          try {
+            location.reload();
+          } catch (e) {}
+        }, 2000);
       }
       S.runEndAt = Date.now();
       autoKick();

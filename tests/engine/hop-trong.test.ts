@@ -48,10 +48,39 @@ describe('hộp Thông báo trống', () => {
 
 describe('danh sách tổ dân phố chưa tải (TB 1254)', () => {
   it('sel2Search không tìm / không bấm “Thêm tổ dân phố” khi danh sách chưa tải', () => {
-    expect(npLib).toMatch(/async function sel2Search\(el, text, log\) \{\s*must\(el, 'dropdown tìm kiếm'\);\s*if \(el\.name === 'toDanPhoId' && !\(await tdpReady\(el\)\)\) throw new Error\(TDP_NOT_LOADED\);/);
+    expect(npLib).toMatch(/async function sel2Search\(el, text, log\) \{\s*must\(el, 'dropdown tìm kiếm'\);\s*if \(el\.name === 'toDanPhoId' && \(!\(await tdpReady\(el\)\)[^\n]*throw new Error\(TDP_NOT_LOADED/);
   });
   it('Hộ gia đình: danh sách chưa tải thì đóng cửa sổ trước khi báo lỗi', () => {
     expect(npLib).toMatch(/if \(tdpSel && !\(await tdpReady\(tdpSel\)\)\) \{[\s\S]{0,600}throw new Error\(TDP_NOT_LOADED/);
+  });
+  it('bộ nhớ danh mục rỗng (0 tổ dân phố) thì không tìm, xóa bộ nhớ cho trang nạp lại, mỗi 30 phút một lần', () => {
+    expect(npLib).toMatch(/if \(el\.name === 'toDanPhoId' && \(!\(await tdpReady\(el\)\) \|\| dmTdpN\(\) === 0\)\) throw new Error\(TDP_NOT_LOADED \+ dmFix\(\)\);/);
+    const fix = /function dmFix\(\) \{[\s\S]*?\n  \}/.exec(npLib)![0];
+    expect(fix).toMatch(/if \(dmTdpN\(\) !== 0\) return '';/);
+    expect(fix).toMatch(/30 \* 60 \* 1000/);
+    expect(fix).toMatch(/localStorage\.removeItem\('VBDLISDB'\)/);
+    expect(fix).toMatch(/indexedDB\.deleteDatabase\('VBDLISDB'\)/);
+    expect(npLib).toMatch(/throw new Error\(TDP_NOT_LOADED \+ \(vis\(hm\)[^\n]*\+ dmFix\(\)\);/);
+  });
+  it('tên đã có trong danh mục của phường/xã thì không bấm “Thêm tổ dân phố”', () => {
+    expect(npLib).toMatch(/const known = el\.name === 'toDanPhoId' && dmHasTdp\(xaIdOf\(el\), core, T\);/);
+    expect(npLib).toMatch(/sel2UI\(el, pick, text, \{ addRe: known \? null : addRe,/);
+    // chạy thử dmHasTdp với danh mục giả
+    const src = /const dmHasTdp = (\([^\n]+);/.exec(npLib)![1];
+    const core = (x: string) => x.normalize('NFC').toLowerCase().replace(/^(thôn|tổ dân phố|tdp|tổ|xóm|khu phố|khu|làng|ấp|bản)\s+/, '').trim();
+    const dm = { toDanPhos: [{ xaId: 7444, tenToDanPho: 'Thôn Đồng Dinh' }, { xaId: 7339, tenToDanPho: 'Thôn Cương Sơn' }] };
+    const has = new Function('dmVal', `return ${src}`)(() => dm);
+    expect(has('7444', core, core('Đồng Dinh'))).toBe(true);
+    expect(has('7444', core, core('Cương Sơn'))).toBe(false);
+    expect(has('', core, core('Đồng Dinh'))).toBe(false);
+  });
+  it('máy điền xóa bộ nhớ danh mục xong thì 🤖 tải lại trang', () => {
+    const dmRe = new Function(`return ${/const DM_RELOAD = (\/.*\/);/.exec(panel)![1]}`)() as RegExp;
+    const fixed = /const DM_FIXED = '([^']+)'/.exec(npLib)![1];
+    const tdp = /const TDP_NOT_LOADED = '([^']+)'/.exec(npLib)![1];
+    expect(dmRe.test(norm('Thêm Hộ gia đình / Chủ hộ: ' + tdp + ' – ' + fixed))).toBe(true);
+    expect(dmRe.test(norm(tdp))).toBe(false);
+    expect(panel).toMatch(/if \(failMsg && fromAuto && AUTO\(\) && DM_RELOAD\.test\(norm\(failMsg\)\) && userQuiet\(5000\)\) \{[\s\S]{0,300}location\.reload\(\)/);
   });
   it('lỗi này là lỗi chung của VBDLIS: 🤖 chạy lại, không tạm hoãn TB', () => {
     const m = /const NS_GLOBAL = (\/.*\/);/.exec(panel);

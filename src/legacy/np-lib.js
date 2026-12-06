@@ -403,10 +403,30 @@
   const s2DataLen = (el) => { try { const d = J()(el).data('select2'); const o = d && d.options && d.options.options; return Array.isArray(o && o.data) ? o.data.length : 0; } catch (e) { return 0; } };
   const TDP_NOT_LOADED = 'Danh sách tổ dân phố chưa tải (VBDLIS lỗi) – không thêm tổ dân phố mới';
   const tdpReady = (el, ms = 20000) => waitFor(() => el.options.length > 0 || s2DataLen(el) > 0, ms, 300, 'danh sách tổ dân phố').then(() => true, () => false);
+  // (06/12) gốc của TB 1254: bộ nhớ danh mục VBDLIS trên máy (localStorage + IndexedDB “VBDLISDB”) ghi đã có bản mới nhất mà kho rỗng (0 tổ dân phố,
+  // 0 đường) → mọi ô Tổ dân phố trống, gõ tìm chỉ ra nút “Thêm” → tiện ích từng thêm TRÙNG (phường Lục Nam: “Đồng Dinh” 27 lần, “Cẩm Lang” 9, “Nghè” 9…).
+  // Xóa cả hai rồi tải lại trang là trang nạp lại danh mục; mỗi 30 phút xóa tối đa 1 lần (lần sau chỉ báo)
+  const dmVal = () => { try { const v = typeof GLOBAL !== 'undefined' && GLOBAL.utils && GLOBAL.utils.getFromLocal('DanhMuc'); return (v && v.value) || null; } catch (e) { return null; } };
+  const dmTdpN = () => { const d = dmVal(); return d && Array.isArray(d.toDanPhos) ? d.toDanPhos.length : -1; };
+  const DM_FIX_KEY = 'vbdlis-ln-dm-fix';
+  const DM_FIXED = 'bộ nhớ danh mục VBDLIS trên máy hỏng (0 tổ dân phố) – đã xóa, tải lại trang để trang nạp lại danh mục';
+  function dmFix() {
+    if (dmTdpN() !== 0) return '';
+    let last = 0;
+    try { last = +localStorage.getItem(DM_FIX_KEY) || 0; } catch (e) {}
+    if (Date.now() - last < 30 * 60 * 1000) return ' – bộ nhớ danh mục VBDLIS trên máy vẫn trống: chờ trang nạp xong danh mục hoặc tải lại trang (F5)';
+    try { localStorage.setItem(DM_FIX_KEY, String(Date.now())); localStorage.removeItem('VBDLISDB'); } catch (e) {}
+    try { indexedDB.deleteDatabase('VBDLISDB'); } catch (e) {}
+    return ' – ' + DM_FIXED;
+  }
+  // phường/xã đang chọn cạnh ô Tổ dân phố (cửa sổ Hộ gia đình / form Tiếp nhận)
+  const xaIdOf = (el) => { const box = el.closest('.modal') || el.closest('form') || document; const x = q('select[name="xaId"]', box) || q('select[name="xaId"]'); return x && x.value && x.value !== '0' ? x.value : ''; };
+  // tên đã có trong danh mục của phường/xã đó (so sau khi bỏ chữ Thôn / TDP… ở đầu) → không được bấm “Thêm tổ dân phố” (sẽ tạo trùng)
+  const dmHasTdp = (xaId, core, T) => { const d = dmVal(); return !!(T && xaId && d && Array.isArray(d.toDanPhos) && d.toDanPhos.some((t) => String(t.xaId) === String(xaId) && core(t.tenToDanPho) === T)); };
 
   async function sel2Search(el, text, log) {
     must(el, 'dropdown tìm kiếm');
-    if (el.name === 'toDanPhoId' && !(await tdpReady(el))) throw new Error(TDP_NOT_LOADED);
+    if (el.name === 'toDanPhoId' && (!(await tdpReady(el)) || dmTdpN() === 0)) throw new Error(TDP_NOT_LOADED + dmFix());
     const term = low(text);
     const $ = J();
     // chỉ bấm “+ Thêm tổ dân phố” khi nút ghi đúng tên đang tìm (vd. Thêm tổ dân phố "Ba Gò")
@@ -429,8 +449,9 @@
       if (Date.now() - t0 < 3000 || s2AddBtn(addRe)) return false;
       return true;
     };
+    const known = el.name === 'toDanPhoId' && dmHasTdp(xaIdOf(el), core, T);
     let data = null;
-    try { data = await sel2UI(el, pick, text, { addRe, addAfter: 3200 }); } catch (e) { /* dự phòng */ }
+    try { data = await sel2UI(el, pick, text, { addRe: known ? null : addRe, addAfter: 3200 }); } catch (e) { /* dự phòng */ }
     if (data && data.added) {
       if (log) log.push(`Tổ dân phố "${text}" chưa có trong danh sách → bấm “${data.text}”`);
       const rendered = () => { const c = el.nextElementSibling; const r = c && c.querySelector && c.querySelector('.select2-selection__rendered'); return low(r ? r.textContent : ''); };
@@ -456,6 +477,7 @@
     if (!el.value || el.value === '0') {
       const cand = [...el.options].filter((o) => o.value && o.value !== '0' && score(o.text) > 0).sort((a, b) => score(b.text) - score(a.text));
       const opt = cand[0];
+      if (!opt && known) throw new Error(`Tổ dân phố/thôn "${text}" có trong danh mục VBDLIS nhưng ô chọn không hiện – không thêm trùng, chọn tay rồi chạy tiếp`);
       if (!opt) throw new Error(`Không tìm thấy tổ dân phố/thôn "${text}"`);
       $(el).val(opt.value).trigger('change');
       $(el).trigger({ type: 'select2:select', params: { data: { id: opt.value, text: opt.text, element: opt } } });
@@ -866,7 +888,7 @@
             const j = openJc();
             if (j && /đóng|thoát|hủy/i.test(jcInfo(j).text)) await jcClick(j, 'ok').catch(() => {});
           }
-          throw new Error(TDP_NOT_LOADED + (vis(hm) ? '' : ' – đã đóng cửa sổ Hộ gia đình, chạy lại sau'));
+          throw new Error(TDP_NOT_LOADED + (vis(hm) ? '' : ' – đã đóng cửa sổ Hộ gia đình, chạy lại sau') + dmFix());
         }
         await sel2Search(tdpSel, a.thon, log);
       }
