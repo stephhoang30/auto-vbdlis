@@ -2011,6 +2011,11 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // trình duyệt chỉ cho phát tiếng sau khi bạn bấm → chuẩn bị ngay lúc bạn bấm “Chạy cả TB”
   function audioReady() {
     if (S.opts.amBao === false) return;
+    // (06/12) chỉ tạo / mở tiếng lúc trang đang có lượt bấm THẬT của bạn. Gọi lúc không có (🤖 bật từ bảng bên, nút bấm giả của máy điền,
+    // trang vừa tải lại) thì Chrome ghi lỗi “The AudioContext was not allowed to start” vào trang Tiện ích; chưa có tiếng thì beep() phát
+    // qua trang ẩn của tiện ích như cũ
+    const ua = navigator.userActivation;
+    if (ua && !ua.isActive) return;
     try {
       ATT.ctx = ATT.ctx || new (window.AudioContext || window.webkitAudioContext)();
       if (ATT.ctx.state === 'suspended') ATT.ctx.resume();
