@@ -34,8 +34,17 @@ describe('tự làm lại TB tạm hoãn', () => {
   it('không tự làm lại: TB người dùng tự hoãn, TB chờ người dùng trả lời, TB không có lý do', () => {
     expect(f({ hoan: { at: OLD, by: 'tay', lyDo: 'chờ dân bổ sung' } }, NOW)).toBe(false);
     expect(f({ hoan: { at: OLD, by: 'auto', lyDo: 'cần bạn xác nhận', ask: 1 } }, NOW)).toBe(false);
+    expect(f({ fwd: { k: 'ld', at: NOW - 40 * 60 * 1000 }, hoan: { at: OLD, by: 'auto', lyDo: 'cần bạn xác nhận', ask: 1 } }, NOW)).toBe(false); // dấu đã bấm cũ: chạy lại có thể bấm lần nữa
     expect(f({ hoan: { at: OLD, by: 'auto', lyDo: '' } }, NOW)).toBe(false);
     expect(f({}, NOW)).toBe(false);
+  });
+  it('(07/12) đã bấm Thực thi / Thực hiện chưa rõ kết quả, dấu còn mới: tự soát lại sau 2 phút, tối đa 2 lần', () => {
+    const fwd = { k: 'ld', at: NOW - 6 * 60 * 1000 };
+    const lyDo = 'Chuyển lãnh đạo: đã bấm “Thực thi” – cần bạn xác nhận (đã bấm mà chưa rõ kết quả)';
+    expect(f({ fwd, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(true);
+    expect(f({ fwd, hoan: { at: NOW - 30 * 1000, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
+    expect(f({ fwd, hoanLai: 2, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
+    expect(f({ fwd, hoan: { at: OLD, by: 'tay', lyDo, ask: 1 } }, NOW)).toBe(false);
   });
   it('TB đã bấm Lưu hồ sơ mà chưa rõ kết quả: làm lại được (máy tìm ở danh sách trước, không tiếp nhận lại ngay)', () => {
     expect(f({ tnClick: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'hộp báo trống' } }, NOW)).toBe(true);

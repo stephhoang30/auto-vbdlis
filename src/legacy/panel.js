@@ -15212,13 +15212,18 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // TB đã bấm Lưu hồ sơ mà chưa thấy báo thành công (chưa có mốc tiếp nhận): 🤖 không tiếp nhận lại ngay mà TÌM số biên nhận ở Danh sách hồ sơ thụ lý
   // – có hồ sơ thì làm tiếp, 2 lần tìm chắc chắn không có mới tiếp nhận lại (traGone, dấu tnNgo)
   const luuChuaRo = (s) => !!s && !!s.tnClick && !s.tn;
+  // (07/12) TB hoãn vì “đã bấm Thực thi / Thực hiện nhưng chưa rõ kết quả” (hỏi bạn, kèm nút): 06/12 cả loạt đứng chờ người mà lần chạy lại nào
+  // cũng qua (máy chủ chậm cập nhật Quy trình). Dấu “đã bấm” còn mới (pending, 30 phút) thì 🤖 chỉ mở hồ sơ soát lại, KHÔNG bấm lại → cho tự làm
+  // lại như TB hoãn thường; dấu đã cũ (lần chạy lại có thể bấm lần nữa) hoặc hỏi kiểu khác thì vẫn chờ bạn trả lời
+  const HOAN_HOI_KIEM_MS = 25 * 60 * 1000;
+  const hoiKiemLai = (s, now) => !!s.fwd && now - (s.fwd.at || 0) < HOAN_HOI_KIEM_MS;
   // vì sao TB tạm hoãn này 🤖 KHÔNG tự làm lại ('' = làm lại được)
   const hoanLaiVi = (s, now) =>
     !s || !s.hoan
       ? 'khong-hoan'
       : s.hoan.by === 'tay'
         ? 'bạn tự hoãn'
-        : s.hoan.ask
+        : s.hoan.ask && !hoiKiemLai(s, now)
           ? 'chờ bạn trả lời'
           : !s.hoan.lyDo && !luuChuaRo(s)
             ? 'không ghi lý do'
