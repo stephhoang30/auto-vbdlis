@@ -26,3 +26,24 @@
   alert.__vdn = true;
   window.alert = alert;
 })();
+
+// (06/12) Máy chủ từ chối yêu cầu vì mã xác thực của trang đã cũ: trả {"success":false,"Error":"Invalid Token"} – có chỗ trang hiện hộp báo,
+// có chỗ (tìm ở Danh sách hồ sơ thụ lý) im lặng, danh sách đứng yên. Báo máy điền (sự kiện `vdn-invalid-token`) để nó tải lại trang.
+(() => {
+  const X = window.XMLHttpRequest;
+  if (typeof X !== 'function' || !X.prototype || X.prototype.__vdnTok) return;
+  const send = X.prototype.send;
+  X.prototype.send = function vdnSend(...args) {
+    try {
+      this.addEventListener('loadend', () => {
+        try {
+          if (this.responseType && this.responseType !== 'text') return;
+          const t = String(this.responseText || '');
+          if (t.length < 120 && /"Error"\s*:\s*"Invalid Token"/.test(t)) document.dispatchEvent(new CustomEvent('vdn-invalid-token'));
+        } catch (e) {}
+      });
+    } catch (e) {}
+    return send.apply(this, args);
+  };
+  X.prototype.__vdnTok = true;
+})();

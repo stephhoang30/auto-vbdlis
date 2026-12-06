@@ -128,6 +128,37 @@
     brSoon();
   });
 
+  // --- hộp “Invalid Token” của VBDLIS (thử thật 06/12) ---
+  // Một tab khác cùng tài khoản vừa mở phiên làm việc mới (tab chạy thêm) → mã xác thực nằm trong trang ĐANG MỞ thành cũ, mọi thao tác bị
+  // máy chủ từ chối bằng hộp “Invalid Token”; tải lại trang là có mã mới. Tự động đang bật → tự tải lại (🤖 làm tiếp TB đang dở sau khi trang
+  // tải xong), tối đa TOK_MAX lần trong TOK_MS – quá thì để nguyên cho bộ ngắt của 🤖 xử lý (tạm hoãn, phanh nhiều tab).
+  const TOK_KEY = 'vbdlis-ln-dien-nhanh-invtok';
+  const TOK_MAX = 3;
+  const TOK_MS = 10 * 60 * 1000;
+  let tokDang = false;
+  function tokTick() {
+    const pd = pageDialog();
+    if (pd && /^invalid token\W*$/.test(dlgBody(pd))) tokLai();
+  }
+  // yêu cầu bị từ chối ngầm, không hộp báo (src/engine/page-alert.js bắt ở trang)
+  document.addEventListener('vdn-invalid-token', () => tokLai());
+  function tokLai() {
+    if (tokDang || !AUTO()) return;
+    const now = Date.now();
+    let ds = [];
+    try {
+      ds = (JSON.parse(sessionStorage.getItem(TOK_KEY) || '[]') || []).filter((t) => now - t < TOK_MS);
+    } catch (e) {}
+    if (ds.length >= TOK_MAX) return;
+    tokDang = true;
+    try {
+      sessionStorage.setItem(TOK_KEY, JSON.stringify([...ds, now]));
+    } catch (e) {}
+    log0(`🤖 Trang báo “Invalid Token” (mã xác thực của trang đã cũ) – tải lại trang rồi làm tiếp (lần ${ds.length + 1}/${TOK_MAX})`);
+    setTimeout(() => location.reload(), 400);
+  }
+  setInterval(tokTick, 1000);
+
   // --- đo thời gian máy điền chạy cho từng TB (khóa `vdnTime`: TB → ms; chỉ tính lúc đang chạy, không tính lúc chờ hộp xác thực) ---
   const TM = { tb: null, last: 0, add: {}, flushAt: 0, busy: false };
   function brRunTb(x) {
@@ -172,33 +203,6 @@
       TM.busy = false;
     }
   }
-
-  // --- hộp “Invalid Token” của VBDLIS (thử thật 06/12) ---
-  // Một tab khác cùng tài khoản vừa mở phiên làm việc mới (tab chạy thêm) → mã xác thực nằm trong trang ĐANG MỞ thành cũ, mọi thao tác bị
-  // máy chủ từ chối bằng hộp “Invalid Token”; tải lại trang là có mã mới. Tự động đang bật → tự tải lại (🤖 làm tiếp TB đang dở sau khi trang
-  // tải xong), tối đa TOK_MAX lần trong TOK_MS – quá thì để nguyên cho bộ ngắt của 🤖 xử lý (tạm hoãn, phanh nhiều tab).
-  const TOK_KEY = 'vbdlis-ln-dien-nhanh-invtok';
-  const TOK_MAX = 3;
-  const TOK_MS = 10 * 60 * 1000;
-  let tokDang = false;
-  function tokTick() {
-    if (tokDang || !AUTO()) return;
-    const pd = pageDialog();
-    if (!pd || !/^invalid token\W*$/.test(dlgBody(pd))) return;
-    const now = Date.now();
-    let ds = [];
-    try {
-      ds = (JSON.parse(sessionStorage.getItem(TOK_KEY) || '[]') || []).filter((t) => now - t < TOK_MS);
-    } catch (e) {}
-    if (ds.length >= TOK_MAX) return;
-    tokDang = true;
-    try {
-      sessionStorage.setItem(TOK_KEY, JSON.stringify([...ds, now]));
-    } catch (e) {}
-    log0(`🤖 Trang báo “Invalid Token” (mã xác thực của trang đã cũ) – tải lại trang rồi làm tiếp (lần ${ds.length + 1}/${TOK_MAX})`);
-    setTimeout(() => location.reload(), 400);
-  }
-  setInterval(tokTick, 1000);
 
   // đồng hồ 1 giây của trang trễ bao nhiêu (trang ẩn bị Chrome hãm): cho bảng bên biết tab chạy thêm nào đang chậm
   let brTickAt = Date.now();

@@ -8,7 +8,7 @@ const b = src.indexOf('  setInterval(tokTick, 1000);');
 const block = src.slice(a, b);
 
 function make() {
-  const W = { now: 1_000_000, auto: true, body: 'invalid token', reloads: 0, logs: [] as string[], store: {} as Record<string, string> };
+  const W = { now: 1_000_000, auto: true, body: 'invalid token', reloads: 0, ngam: () => {}, logs: [] as string[], store: {} as Record<string, string> };
   const env = {
     AUTO: () => W.auto,
     pageDialog: () => (W.body ? { box: {} } : null),
@@ -18,6 +18,7 @@ function make() {
     location: { reload: () => W.reloads++ },
     setTimeout: (f: () => void) => f(),
     Date: { now: () => W.now },
+    document: { addEventListener: (_n: string, f: () => void) => (W.ngam = f) },
   };
   const mk = () => new Function(...Object.keys(env), block + '\n return tokTick;')(...Object.values(env)) as () => void;
   return { W, mk };
@@ -53,5 +54,43 @@ describe('hộp Invalid Token', () => {
     t.W.body = '';
     t.mk()();
     expect(t.W.reloads).toBe(0);
+  });
+});
+
+describe('Invalid Token bị từ chối ngầm (không hộp báo)', () => {
+  it('trang báo qua sự kiện vdn-invalid-token → cũng tải lại, chung giới hạn', () => {
+    const t = make();
+    t.W.body = '';
+    t.mk();
+    t.W.ngam();
+    t.W.ngam();
+    expect(t.W.reloads).toBe(1);
+  });
+  it('trang: yêu cầu trả {"success":false,"Error":"Invalid Token"} thì phát sự kiện; trả khác thì không', () => {
+    const pa = readFileSync(new URL('../../src/engine/page-alert.js', import.meta.url), 'utf8');
+    const ev: string[] = [];
+    class X {
+      responseType = '';
+      responseText = '';
+      private ls: (() => void)[] = [];
+      addEventListener(_n: string, f: () => void) {
+        this.ls.push(f);
+      }
+      send() {
+        this.ls.forEach((f) => f());
+      }
+    }
+    const win: any = { alert: () => {}, XMLHttpRequest: X };
+    class CE {
+      constructor(public type: string) {}
+    }
+    new Function('window', 'document', 'CustomEvent', 'console', pa)(win, { dispatchEvent: (e: any) => ev.push(e.type) }, CE, { warn() {} });
+    const a = new X();
+    a.responseText = '{"success":false,"Error":"Invalid Token"}';
+    a.send();
+    const b = new X();
+    b.responseText = '{"data":[],"recordsTotal":0}';
+    b.send();
+    expect(ev).toEqual(['vdn-invalid-token']);
   });
 });
