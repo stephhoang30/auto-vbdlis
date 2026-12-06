@@ -90,6 +90,9 @@ describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sá
       saveStage: () => W.saved++,
       redoSet: (id: string, on: boolean) => on && W.redo.push(id),
       renderTop: () => {},
+      dsThayGhi: () => {
+        S.dsThay = Date.now();
+      },
     };
     const f = new Function(...Object.keys(env), panel.slice(a, b) + "\n return { k: 'tiep' }; }\n return traGone;")(...Object.values(env)) as (x: any, r: any) => { k: string; text?: string };
     return { S, W, f };
@@ -105,6 +108,11 @@ describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sá
     expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
     expect(t.S.stage['7'].tnNgo.n).toBe(1);
     expect(t.S.stage['7'].tn).toBe(1);
+    // giữa hai lần tìm chưa có hồ sơ nào khác hiện ra → chưa kết luận
+    expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
+    expect(t.S.stage['7'].tn).toBe(1);
+    expect(t.W.redo).toEqual([]);
+    t.S.dsThay = t.S.stage['7'].tnNgo.at + 1; // danh sách vừa tìm ra hồ sơ của TB khác
     expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
     expect(t.S.stage['7']).toEqual({ hoanLai: 1 });
     expect(t.W.redo).toEqual(['7']);
@@ -119,5 +127,35 @@ describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sá
     const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: 5 } });
     expect(t.f({ tb: 7 }, { row: {} }).k).toBe('tiep');
     expect(t.S.stage['7']).toEqual({ tn: 1, tnBy: 'suy' });
+  });
+});
+
+// chkList của panel.js: TB ✓ nào tới lượt kiểm lại ở danh sách
+describe('TB ✓ suy ra từ danh sách: kiểm lại định kỳ', () => {
+  const PHUT = 60 * 1000;
+  function make(stage: any) {
+    const a = panel.indexOf('  const CHK_RETRY_MS = ');
+    const b = panel.indexOf('  // TB không thấy hồ sơ ở Danh sách hồ sơ thụ lý', a);
+    if (a < 0 || b < a) throw new Error('không thấy chkList trong panel.js');
+    const S: any = { stage: { '7': stage }, data: [{ tb: 7, soBienNhan: 'x' }], opts: {}, autoHold: new Set(), chkAll: 0 };
+    const env = { S, loginName: () => '', accNorm: (x: string) => x };
+    const f = new Function(...Object.keys(env), panel.slice(a, b) + '\n return chkList;')(...Object.values(env)) as () => any[];
+    return () => f().length;
+  }
+  const now = Date.now();
+  it('✓ suy ra, đã kiểm 40 phút trước → kiểm lại', () => {
+    expect(make({ xong: now - 120 * PHUT, xongBy: 'ds', chk: now - 40 * PHUT })()).toBe(1);
+  });
+  it('✓ suy ra, vừa kiểm 10 phút trước → chưa tới lượt', () => {
+    expect(make({ xong: now - 120 * PHUT, xongBy: 'ds', chk: now - 10 * PHUT })()).toBe(0);
+  });
+  it('✓ suy ra đã quá 1 ngày, đã kiểm → thôi', () => {
+    expect(make({ xong: now - 25 * 60 * PHUT, xongBy: 'ds', chk: now - 60 * PHUT })()).toBe(0);
+  });
+  it('✓ do 🤖 Trả hồ sơ thật, đã kiểm một lần → không kiểm lại', () => {
+    expect(make({ xong: now - 120 * PHUT, xongBy: 'auto', chk: now - 40 * PHUT })()).toBe(0);
+  });
+  it('chưa rõ lãnh đạo trả chưa (ldUnk) → vẫn 10 ngày như cũ', () => {
+    expect(make({ xong: now - 3 * 24 * 60 * PHUT, xongBy: 'ds', ldUnk: 1, chk: now - 40 * PHUT })()).toBe(1);
   });
 });

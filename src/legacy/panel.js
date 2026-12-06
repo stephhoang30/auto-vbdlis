@@ -5180,7 +5180,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             return warnKeep(`còn hồ sơ cùng số tiếp nhận ngày ${mm[1]}/${mm[2]}/${mm[3]} – sau ngày TB này tiếp nhận (hồ sơ khác / tiếp nhận lần 2?)`, { khac: 1 });
         }
         // đã đổi về ◐ một lần rồi mà ✓ lại vẫn còn hồ sơ → không đổi đi đổi lại
-        if (s0.sotN && !s0.ldUnk) return warnKeep(`hồ sơ vẫn còn trong danh sách${stp ? ` (${stp})` : ''} dù đã đổi về ◐ làm lại một lần`, { lai: 1 });
+        if (s0.sotN && !suyLai(s0, now)) return warnKeep(`hồ sơ vẫn còn trong danh sách${stp ? ` (${stp})` : ''} dù đã đổi về ◐ làm lại một lần`, { lai: 1 });
         const s = { ...unXong(s0), sot: { at: now }, sotN: 1 };
         ['dsNo', 'chkN', 'chkTry'].forEach((k) => delete s[k]); // thấy hồ sơ = kết quả chắc: bỏ dấu “bạn đã đổi về ◐” và số lần kiểm chưa chắc
         // hồ sơ có trên VBDLIS = đã tiếp nhận → ghi mốc tiếp nhận nếu thiếu (✓ đánh tay / nạp Excel) – 🤖 KHÔNG tiếp nhận lại (tránh hồ sơ trùng)
@@ -5223,8 +5223,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         await setMark(id, 'chk', now);
         if (s0.chkN) await setMark(id, 'chkN', null);
         cur.ok(
-          s0.ldUnk && now - s0.xong < LDUNK_DAYS_MS
-            ? `không còn hồ sơ trong danh sách – giữ ✓ (chưa rõ lãnh đạo trả chưa: 30 phút sau tìm lại)${left()}`
+          suyLai(s0, now)
+            ? `không còn hồ sơ trong danh sách – giữ ✓ (${s0.ldUnk ? 'chưa rõ lãnh đạo trả chưa' : '✓ suy ra'}: 30 phút sau tìm lại)${left()}`
             : `không còn hồ sơ trong danh sách – đúng là đã xong${left()}`
         );
         return null;
@@ -12459,6 +12459,14 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const SWEEP_KEY = 'vbdlis-ln-dien-nhanh-sweep';
   // TB bạn vừa bỏ tạm hoãn ở chặng trước lãnh đạo – 🤖 tìm ở danh sách làm lại (giữ qua tải lại trang)
   const REDO_KEY = 'vbdlis-ln-dien-nhanh-redo';
+  // lần gần nhất Danh sách hồ sơ thụ lý của tab này cho thấy hồ sơ của một TB (phiên làm việc lành) – giữ qua tải lại trang
+  const DS_THAY_KEY = 'vbdlis-ln-dien-nhanh-dsthay';
+  function dsThayGhi() {
+    S.dsThay = Date.now();
+    try {
+      sessionStorage.setItem(DS_THAY_KEY, String(S.dsThay));
+    } catch (e) {}
+  }
   function redoSet(id, on) {
     const cur0 = (S.redo || []).map(String);
     const nx = on ? [...new Set([...cur0, String(id)])] : cur0.filter((x) => x !== String(id));
@@ -12630,6 +12638,11 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // (3.1.15 – bạn hỏi 29/11) nút 🔎 Rà ✓: rà soát lại MỌI TB ✓ Xong (cả TB đã kiểm rồi) – lượt này kiểm hết bằng soát hàng loạt (đọc cả danh sách
   // một lần); TB ✓ mà hồ sơ vẫn còn → kiểm từng TB như lượt kiểm thường (đổi về ◐, 🤖 làm tiếp). Hiệu lực 3 giờ hoặc tới khi kiểm hết
   const chkAllOn = () => !!S.chkAll && Date.now() - S.chkAll < 3 * 3600 * 1000;
+  // (06/12) TB ✓ SUY RA từ “không còn hồ sơ trong danh sách” (xongBy 'ds'): kiểm lại mỗi 30 phút trong 1 ngày kể cả khi đã kiểm một lần – phiên
+  // làm việc hỏng (lẫn tài khoản) thì mọi lần tìm đều “không có hồ sơ”, cả lần suy ra lẫn lần kiểm; phiên lành lại → hồ sơ hiện lại → về ◐.
+  // TB chưa rõ lãnh đạo đã trả về chưa (ldUnk): 10 ngày như cũ
+  const DS_RECHK_MS = 24 * 3600 * 1000;
+  const suyLai = (s, now) => !!s && !!s.xong && ((!!s.ldUnk && now - s.xong < LDUNK_DAYS_MS) || (s.xongBy === 'ds' && now - s.xong < DS_RECHK_MS));
   function chkList() {
     if (accBad()) return []; // danh sách của tài khoản khác – không kiểm TB ✓
     const all = chkAllOn();
@@ -12639,7 +12652,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (!x.soBienNhan || !s.xong || s.hoan || S.autoHold.has(id)) return false;
       if (all) return !(s.chk && s.chk >= S.chkAll) && !(s.chkTry && s.chkTry >= S.chkAll && Date.now() - s.chkTry < CHK_RETRY_MS);
       // (25/11) ✓ suy ra mà chưa rõ lãnh đạo đã trả về chưa → kiểm lại mỗi 30 phút (10 ngày): lãnh đạo trả về sau thì hồ sơ hiện lại → về ◐ làm tiếp
-      const again = !!s.ldUnk && Date.now() - s.xong < LDUNK_DAYS_MS && Date.now() - (s.chk || 0) >= LDUNK_RECHK_MS;
+      const again = suyLai(s, Date.now()) && Date.now() - (s.chk || 0) >= LDUNK_RECHK_MS;
       if (s.chk && s.chk >= s.xong && !again) return false;
       if (Date.now() - s.xong < CHK_MIN_MS) return false; // vừa ✓ (15 phút) – để danh sách kịp cập nhật
       return !(s.chkTry && s.chkTry >= s.xong && Date.now() - s.chkTry < CHK_RETRY_MS);
@@ -12656,7 +12669,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (s.traMiss) setMark(id, 'traMiss', null); // dấu của bản trước (cần 2 lần tìm) – không dùng nữa
     // (06/12) TB đã bấm Lưu hồ sơ chưa rõ kết quả, 🤖 tự làm lại (hoanLai): thấy hồ sơ = đã lưu → bỏ dấu, làm tiếp; KHÔNG thấy thì không được
     // suy ra ✓ Xong (hồ sơ có thể chưa hề lưu) – 2 lần tìm chắc chắn không có (lần bấm Lưu đã cách ≥ 2 phút) → bỏ mốc tiếp nhận, 🤖 tiếp nhận lại
-    if (r && r.row) S.dsThay = Date.now(); // danh sách đang cho thấy hồ sơ = phiên làm việc lành
+    if (r && r.row) dsThayGhi(); // danh sách đang cho thấy hồ sơ = phiên làm việc lành
     if (s.tnNgo && !(r && r.row)) {
       const why = goneWhy(r);
       if (why) return { k: 'wait', text: `chưa rõ hồ sơ đã lưu chưa (${why}) – lượt sau tìm lại` };
@@ -12667,6 +12680,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         setMark(id, 'tnNgo', { ...s.tnNgo, n, at: Date.now() });
         return { k: 'wait', text: 'chưa thấy hồ sơ (lần 1/2) – 🤖 tìm lại lần nữa cho chắc' };
       }
+      // giữa hai lần tìm phải có một hồ sơ khác hiện ra ở danh sách này (phiên vừa hỏng thì 10 phút đầu vẫn còn “mới thấy hồ sơ”)
+      if (!((S.dsThay || 0) > (s.tnNgo.at || 0))) return { k: 'wait', text: 'chưa thấy hồ sơ (lần 2) – chờ danh sách tìm ra một hồ sơ khác rồi mới kết luận' };
       const s1 = { ...s };
       ['tn', 'tnBy', 'tnNgo', 'tnClick'].forEach((k) => delete s1[k]);
       S.stage[id] = s1;
@@ -13589,7 +13604,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         s.xongBy === 'ds' &&
         (s.ldUnk
           ? 'Xong suy ra: không thấy hồ sơ trong Danh sách hồ sơ thụ lý (chưa chắc đã trả hồ sơ) – 🤖 tìm lại mỗi 30 phút, hồ sơ hiện lại thì đổi về ◐ làm tiếp'
-          : 'Xong suy ra: không còn hồ sơ trong Danh sách hồ sơ thụ lý – sai thì đổi ô Trạng thái về ◐'),
+          : `Xong suy ra: không còn hồ sơ trong Danh sách hồ sơ thụ lý${suyLai(s, Date.now()) ? ' – 🤖 tìm lại mỗi 30 phút (1 ngày), hồ sơ hiện lại thì đổi về ◐ làm tiếp' : ' – sai thì đổi ô Trạng thái về ◐'}`),
       s.sot &&
         (s.sot.dup
           ? `lúc ${fmtTime(s.sot.at)} kiểm lại: còn ${s.sot.dup} hồ sơ cùng số biên nhận trong Danh sách hồ sơ thụ lý – bạn xem`
@@ -15496,6 +15511,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       } catch (e) {}
       S.sweepSeen = JSON.parse(sessionStorage.getItem(SWEEP_KEY) || '{}') || {};
       S.userStopAt = +sessionStorage.getItem('vbdlis-ln-dien-nhanh-ustop') || 0;
+      S.dsThay = +sessionStorage.getItem(DS_THAY_KEY) || 0;
       try {
         const rd = JSON.parse(sessionStorage.getItem(REDO_KEY) || '[]');
         S.redo = Array.isArray(rd) ? rd.map(String) : [];
