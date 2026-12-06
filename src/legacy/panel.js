@@ -412,7 +412,8 @@
     if (changed && by !== 'tay' && stage !== 'hoan' && stage !== 'chua') S.progN = (S.progN || 0) + 1; // số bước tiện ích ghi được (bộ ngắt 5 TB)
     if (changed && stage !== 'hoan' && S.resumeN) delete S.resumeN[id]; // TB đi tiếp được / bạn đổi trạng thái → đếm lại số lần 🤖 tự làm tiếp
     // (24/11) bạn bỏ tạm hoãn TB đang ở chặng trước lãnh đạo (○ đã tiếp nhận) → 🤖 tìm ở danh sách làm lại TB đó (lượt tìm thường chỉ tìm TB ◐)
-    if (wasHoan && stage !== 'hoan' && by === 'tay' && s.tn && !s.ld) redoSet(id, true);
+    // (06/12) cả TB chưa tiếp nhận bạn đổi từ ⏸ về ○: hết TB phía sau con trỏ thì 🤖 quay lại tiếp nhận TB đó (nextTodo)
+    if (wasHoan && stage !== 'hoan' && by === 'tay' && !s.ld && (s.tn || stage === 'chua')) redoSet(id, true);
     else if (/^(ld|hoan|tra|xong|chua)$/.test(stage)) redoSet(id, false);
     if (S.armed && S.armed.tb === id && by === 'tay') S.armed = null; // bạn tự đổi → bỏ chờ tự ghi nhận
     if (S.armedScan && S.armedScan.tb === id && by === 'tay') S.armedScan = null;
@@ -2086,6 +2087,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const x = S.data[(k0 + j) % S.data.length];
       if (x && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && x !== r0 && !(AUTO() && S.autoHold.has(String(x.tb)))) return x;
     }
+    // (06/12) Tự động hết không quay lại TB phía trước con trỏ – trừ TB bạn đã bỏ tạm hoãn (S.redo): hết TB phía sau thì tiếp nhận các TB đó
+    if (noWrap)
+      for (const id of S.redo || []) {
+        const x = S.data.find((y) => String(y.tb) === String(id));
+        if (x && x !== r0 && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && !(AUTO() && S.autoHold.has(String(x.tb)))) return x;
+      }
     return null;
   }
 
@@ -8998,6 +9005,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         delete s0.hoan;
         if (Object.keys(s0).length) S.stage[id] = s0;
         else delete S.stage[id];
+        // (06/12, TB 1205 + 1244) bỏ hoãn mà lần chạy ngay sau đó không làm được TB này (đang ở màn hình khác, bỏ hoãn nhiều TB liền) → vẫn
+        // không sót: TB đã tiếp nhận thì 🤖 tìm ở danh sách làm lại, TB chưa tiếp nhận thì hết TB phía sau 🤖 quay lại tiếp nhận
+        if (!s0.ld) redoSet(id, true);
         saveStage(id);
         renderTop();
       }

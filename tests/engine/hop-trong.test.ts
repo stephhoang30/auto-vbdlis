@@ -45,3 +45,35 @@ describe('hộp Thông báo trống', () => {
     expect(npLib).toMatch(/for \(let k = 0; k < 3 && !hm; k\+\+\)/);
   });
 });
+
+// Lấy riêng hàm nextTodo của panel.js, chạy với dữ liệu giả
+function loadNextTodo(S: any, recv: string) {
+  const a = panel.indexOf('  function nextTodo(noWrap, fromIdx) {');
+  const b = panel.indexOf('\n  }\n', a);
+  if (a < 0 || b < a) throw new Error('không thấy nextTodo trong panel.js');
+  const body = panel.slice(a, b + 4) + '\nreturn nextTodo;';
+  const stageOf = (tb: any) => {
+    const s = tb && S.stage[String(tb.tb)];
+    return s && s.xong ? 'xong' : s && s.hoan ? 'hoan' : s && (s.tn || s.don) ? 'tn' : 'chua';
+  };
+  return new Function('S', 'recvTB', 'stageOf', 'AUTO', body)(S, () => S.data.find((x: any) => x.tb === recv), stageOf, () => true);
+}
+
+describe('bỏ tạm hoãn không sót TB', () => {
+  const data = ['1204', '1205', '1246', '1252', '1253'].map((tb) => ({ tb }));
+  it('Tự động không quay lại TB phía trước con trỏ khi không có TB bỏ hoãn', () => {
+    const S = { data, stage: { '1204': { xong: 1 }, '1246': { tn: 1 }, '1252': { tn: 1 }, '1253': { tn: 1 } }, autoHold: new Map(), redo: [] };
+    expect(loadNextTodo(S, '1253')(true)).toBeNull();
+  });
+  it('hết TB phía sau thì quay lại tiếp nhận TB vừa bỏ hoãn', () => {
+    const S = { data, stage: { '1204': { xong: 1 }, '1246': { tn: 1 }, '1252': { tn: 1 }, '1253': { tn: 1 } }, autoHold: new Map(), redo: ['1205'] };
+    expect(loadNextTodo(S, '1253')(true)).toEqual({ tb: '1205' });
+  });
+  it('TB bỏ hoãn đang bị 🤖 giữ chờ thì chưa lấy', () => {
+    const S = { data, stage: { '1204': { xong: 1 }, '1246': { tn: 1 }, '1252': { tn: 1 }, '1253': { tn: 1 } }, autoHold: new Map([['1205', {}]]), redo: ['1205'] };
+    expect(loadNextTodo(S, '1253')(true)).toBeNull();
+  });
+  it('nút Bỏ tạm hoãn đưa TB chưa chuyển lãnh đạo vào danh sách làm lại', () => {
+    expect(panel).toMatch(/delete s0\.hoan;[\s\S]{0,400}if \(!s0\.ld\) redoSet\(id, true\);/);
+  });
+});
