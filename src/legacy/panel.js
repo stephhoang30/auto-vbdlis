@@ -2569,8 +2569,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // quy trình”) – vai trò Chuyên viên, lần chạy do 🤖 tự bắt đầu: vướng ở MỘT TB → ⏸ tạm hoãn TB đó (lý do chung), đóng cửa sổ của TB đó, làm TB khác
   // lỗi CHUNG (mọi TB đều vướng) → vẫn dừng: chưa có dữ liệu, sai / chưa đặt tài khoản, trang không trả lời lệnh, tiện ích vừa tải lại,
   // không thấy ô tìm của danh sách, không cài được phần đưa file vào trang, bấm chuyển trang mà trang không chuyển
-  // (06/12) “trang chưa nạp danh sách quy trình” = máy chủ VBDLIS lỗi lúc nạp, không phải lỗi của TB → không tạm hoãn, 🤖 tải lại trang rồi làm lại
-  const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen|chua nap danh sach quy trinh/;
+  // (06/12) “trang chưa nạp danh sách quy trình”, “danh sách tổ dân phố chưa tải” = máy chủ VBDLIS lỗi lúc nạp, không phải lỗi của TB → không tạm
+  // hoãn, 🤖 chạy lại sau (quy trình: tải lại trang; tổ dân phố: np-lib đã đóng cửa sổ Hộ gia đình hỏng)
+  const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen|chua nap danh sach quy trinh|danh sach to dan pho chua tai/;
   // dừng vì BẠN (bấm ■ Dừng / tắt 🤖, vừa bấm – gõ trên trang, bạn chọn người khác ở cửa sổ chọn người, Chạy thử…) → không tạm hoãn TB
   const NS_USER = /^da dung theo yeu cau|ban vua bam|ban dang (thao tac|bam|go|tat|chon)|ban da chon|chay thu|trong cua so dang chon/;
   // lỗi chung không tự hết (tài khoản đăng nhập, chưa có dữ liệu / tài khoản trong cài đặt, tiện ích vừa tải lại) → 🤖 không tự chạy lại TB đó

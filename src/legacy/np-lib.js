@@ -398,8 +398,15 @@
   // ô chọn đang ở đúng lựa chọn "want" chưa
   const isOpt = (el, want) => { const o = el && findOpt(el, want); return !!o && String(el.value) === String(o.value); };
 
+  // (06/12 TB 1254) danh sách tổ dân phố của cửa sổ đã tải chưa: trang tải xong luôn có dòng “--Chọn tổ dân phố--” (≥ 1 lựa chọn / dữ liệu select2).
+  // 0 = trang chưa chạy bước tải (VBDLIS lỗi): gõ tìm chỉ hiện nút “Thêm tổ dân phố”, bấm là tạo tổ dân phố TRÙNG trên VBDLIS → không được thêm
+  const s2DataLen = (el) => { try { const d = J()(el).data('select2'); const o = d && d.options && d.options.options; return Array.isArray(o && o.data) ? o.data.length : 0; } catch (e) { return 0; } };
+  const TDP_NOT_LOADED = 'Danh sách tổ dân phố chưa tải (VBDLIS lỗi) – không thêm tổ dân phố mới';
+  const tdpReady = (el, ms = 20000) => waitFor(() => el.options.length > 0 || s2DataLen(el) > 0, ms, 300, 'danh sách tổ dân phố').then(() => true, () => false);
+
   async function sel2Search(el, text, log) {
     must(el, 'dropdown tìm kiếm');
+    if (el.name === 'toDanPhoId' && !(await tdpReady(el))) throw new Error(TDP_NOT_LOADED);
     const term = low(text);
     const $ = J();
     // chỉ bấm “+ Thêm tổ dân phố” khi nút ghi đúng tên đang tìm (vd. Thêm tổ dân phố "Ba Gò")
@@ -849,7 +856,20 @@
         await sleep(700);
       }
       const tdpSel = q('select[name="toDanPhoId"]', hm);
-      if (!(resumed && tdpSel && tdpSel.value)) await sel2Search(tdpSel, a.thon, log);
+      if (!(resumed && tdpSel && tdpSel.value)) {
+        // (06/12 TB 1254) cửa sổ mở ra mà danh sách tổ dân phố không tải → đóng cửa sổ (không lưu) để lần chạy lại mở cửa sổ mới
+        if (tdpSel && !(await tdpReady(tdpSel))) {
+          const x = byText(hm, 'button, a.btn', 'Đóng') || q('.close, [data-dismiss="modal"]', hm);
+          if (x) {
+            click(x);
+            await waitFor(() => !vis(hm) || openJc(), 8000, 200, 'đóng cửa sổ Hộ gia đình').catch(() => null);
+            const j = openJc();
+            if (j && /đóng|thoát|hủy/i.test(jcInfo(j).text)) await jcClick(j, 'ok').catch(() => {});
+          }
+          throw new Error(TDP_NOT_LOADED + (vis(hm) ? '' : ' – đã đóng cửa sổ Hộ gia đình, chạy lại sau'));
+        }
+        await sel2Search(tdpSel, a.thon, log);
+      }
 
       const notices = [];
       // chủ hộ: Địa chỉ chi tiết cũng ghi địa chỉ 2 cấp (không để VBDLIS tự ghép “thôn …” từ Tổ dân phố)

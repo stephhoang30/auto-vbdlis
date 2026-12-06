@@ -46,6 +46,22 @@ describe('hộp Thông báo trống', () => {
   });
 });
 
+describe('danh sách tổ dân phố chưa tải (TB 1254)', () => {
+  it('sel2Search không tìm / không bấm “Thêm tổ dân phố” khi danh sách chưa tải', () => {
+    expect(npLib).toMatch(/async function sel2Search\(el, text, log\) \{\s*must\(el, 'dropdown tìm kiếm'\);\s*if \(el\.name === 'toDanPhoId' && !\(await tdpReady\(el\)\)\) throw new Error\(TDP_NOT_LOADED\);/);
+  });
+  it('Hộ gia đình: danh sách chưa tải thì đóng cửa sổ trước khi báo lỗi', () => {
+    expect(npLib).toMatch(/if \(tdpSel && !\(await tdpReady\(tdpSel\)\)\) \{[\s\S]{0,600}throw new Error\(TDP_NOT_LOADED/);
+  });
+  it('lỗi này là lỗi chung của VBDLIS: 🤖 chạy lại, không tạm hoãn TB', () => {
+    const m = /const NS_GLOBAL = (\/.*\/);/.exec(panel);
+    const re = new Function(`return ${m![1]}`)() as RegExp;
+    const msg = /const TDP_NOT_LOADED = '([^']+)'/.exec(npLib)![1];
+    expect(re.test(norm('Thêm Hộ gia đình / Chủ hộ: ' + msg))).toBe(true);
+    expect(re.test(norm('trang chưa nạp danh sách quy trình (VBDLIS lỗi) – 🤖 tải lại trang'))).toBe(true);
+  });
+});
+
 // Lấy riêng hàm nextTodo của panel.js, chạy với dữ liệu giả
 function loadNextTodo(S: any, recv: string) {
   const a = panel.indexOf('  function nextTodo(noWrap, fromIdx) {');
