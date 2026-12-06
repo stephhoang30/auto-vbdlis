@@ -5,6 +5,7 @@
 //   node build.mjs --preview thêm dist/xem-thu/ – bảng bên chạy ngoài Chrome với dữ liệu bịa (dev/chrome-stub.js)
 import { build, context } from 'esbuild';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +68,8 @@ function filesOf(dir) {
 }
 /** thay nội dung `to` bằng `from`: từng tệp được đổi tên đè lên tệp cũ, tệp thừa của bản trước xoá sau cùng */
 function swapInto(from, to) {
-  const fresh = filesOf(from);
+  // build.json sau cùng: bộ chạy nền thấy mã mới là mọi tệp của bản mới đã vào chỗ (tự cập nhật, src/shared/cap-nhat.ts)
+  const fresh = filesOf(from).sort((a, b) => Number(a === 'build.json') - Number(b === 'build.json'));
   for (const f of fresh) {
     mkdirSync(dirname(join(to, f)), { recursive: true });
     renameSync(join(from, f), join(to, f));
@@ -75,6 +77,18 @@ function swapInto(from, to) {
   const keep = new Set(fresh);
   for (const f of filesOf(to)) if (!keep.has(f)) rmSync(join(to, f));
   rmSync(from, { recursive: true, force: true });
+}
+
+/** (06/12) build.json = mã nội dung mọi tệp của bản: build lại mà mã không đổi thì tiện ích không tự tải lại */
+function writeBuildId(dir) {
+  const h = createHash('sha1');
+  for (const f of filesOf(dir).filter((x) => x !== 'build.json').sort()) {
+    h.update(f + '\0');
+    h.update(readFileSync(join(dir, f)));
+  }
+  const id = h.digest('hex').slice(0, 12);
+  writeFileSync(join(dir, 'build.json'), JSON.stringify({ id, at: new Date().toISOString() }) + '\n');
+  return id;
 }
 
 rmSync(out, { recursive: true, force: true });
@@ -96,6 +110,7 @@ if (watch) {
     rmSync(out, { recursive: true, force: true }); // build hỏng: bản đang nạp trong Chrome giữ nguyên
     throw e;
   }
+  console.log(`Mã bản: ${writeBuildId(out)}`);
   swapInto(out, final);
   if (store) {
     const zip = join(root, 'dist', `${name}.zip`);

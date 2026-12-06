@@ -6,6 +6,8 @@
 
 import { boGhim, ghim, initGhim, isGhim, moLaiGhim } from './ghim';
 import { noiTabDangMo } from './noi-tab';
+import { capNhatMoi, nenTaiLai, type CapNhat } from '../shared/cap-nhat';
+import type { Live } from '../shared/protocol';
 
 declare function importScripts(...urls: string[]): void;
 declare const vbdlisPageSetter: (...a: any[]) => any;
@@ -17,14 +19,61 @@ importScripts('page-setter.js'); // vbdlisPageSetter, vbdlisFireSelect2, vbdlisA
 const VBDLIS = /^https:\/\/bgi\.mplis\.gov\.vn\//i;
 const liveKey = (tabId: number) => `live:${tabId}`;
 
-initGhim(); // ghim tài khoản vào tab (kho cookie riêng theo tab)
+// ghim tài khoản vào tab (kho cookie riêng theo tab); nạp máy điền vào tab sau khi luật của tab đã ghim đặt lại xong
+const ghimSan = initGhim();
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-  void noiTabDangMo(); // vừa cài / nạp lại tiện ích: tab VBDLIS mở sẵn chưa có máy điền
+  void ghimSan.then(() => noiTabDangMo()); // vừa cài / nạp lại tiện ích: tab VBDLIS mở sẵn chưa có máy điền
 });
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-void noiTabDangMo(); // bộ chạy nền vừa khởi động (cả lúc bật lại tiện ích, không có sự kiện onInstalled)
+void ghimSan.then(() => noiTabDangMo()); // bộ chạy nền vừa khởi động (cả lúc bật lại tiện ích, không có sự kiện onInstalled)
+
+// ----- tự cập nhật (06/12): build.json trên đĩa khác bản đang chạy → máy rảnh thì tải lại tiện ích (xem src/shared/cap-nhat.ts) -----
+const K_LOADED = 'buildLoaded'; // storage.session: mã bản đang chạy
+const K_CN = 'capNhat'; // storage.session: bản mới đang chờ (bảng bên đọc)
+const K_TU_CN = 'tuCapNhat'; // storage.local: tự cập nhật khi máy rảnh (mặc định bật)
+async function diskBuild(): Promise<string> {
+  try {
+    const r = await fetch(chrome.runtime.getURL('build.json'), { cache: 'no-store' });
+    return String(((await r.json()) as { id?: string }).id || '');
+  } catch (e) {
+    return '';
+  }
+}
+let loadedP: Promise<string> | null = null;
+function loadedBuild(): Promise<string> {
+  if (!loadedP)
+    loadedP = chrome.storage.session.get(K_LOADED).then(async (r) => {
+      if (r[K_LOADED]) return String(r[K_LOADED]);
+      const id = await diskBuild(); // lần khởi động đầu sau khi nạp: tệp trên đĩa chính là bản vừa nạp
+      if (id) await chrome.storage.session.set({ [K_LOADED]: id });
+      return id;
+    });
+  return loadedP;
+}
+void loadedBuild();
+let cnAt = 0;
+let cnBusy = false;
+async function checkCapNhat(force = false): Promise<CapNhat | null> {
+  const now = Date.now();
+  if (cnBusy || (!force && now - cnAt < 15000)) return null;
+  cnBusy = true;
+  cnAt = now;
+  try {
+    const [loaded, disk, ses, loc] = await Promise.all([loadedBuild(), diskBuild(), (chrome.storage.session.get as any)(null) as Promise<Record<string, unknown>>, chrome.storage.local.get(K_TU_CN)]);
+    const prev = (ses[K_CN] as CapNhat) || null;
+    const cn = capNhatMoi(prev, loaded, disk, now);
+    if (JSON.stringify(cn) !== JSON.stringify(prev)) await chrome.storage.session.set({ [K_CN]: cn });
+    const lives = Object.entries(ses)
+      .filter(([k, v]) => k.startsWith('live:') && v)
+      .map(([, v]) => v as Partial<Live>);
+    if (nenTaiLai(cn, lives, now, loc[K_TU_CN] !== false)) chrome.runtime.reload();
+    return cn;
+  } finally {
+    cnBusy = false;
+  }
+}
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
@@ -185,6 +234,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       const prevHelp = !!(prev && prev.captcha && prev.captcha.resume && !prev.captcha.auto);
       if (help && !prevHelp) capNotify(tabId, true);
       else if (!help && prevHelp) capNotify(tabId, false);
+      void checkCapNhat(); // máy điền báo trạng thái thường xuyên → xét bản mới (tối đa 15 giây một lần)
       return { ok: true };
     }
     // ----- máy điền hỏi -----
@@ -253,6 +303,15 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       if (msg.act === 'mo') return moLaiGhim();
       return { ok: false, error: 'Lệnh không hợp lệ' };
     }
+    // ----- bảng bên: cập nhật tiện ích -----
+    case 'vdn-capnhat': {
+      if (tab) return { ok: false, error: 'Lệnh không hợp lệ' };
+      if (msg.act === 'now') {
+        setTimeout(() => chrome.runtime.reload(), 300); // trả lời bảng bên trước
+        return { ok: true };
+      }
+      return { ok: true, cn: (await checkCapNhat(true)) || null };
+    }
     default:
       return { ok: false, error: 'Lệnh không hợp lệ' };
   }
@@ -261,7 +320,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return;
   if (msg.type === 'vbdlis-ln-offscreen-beep') return; // của trang ẩn
-  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live' && msg.type !== 'vdn-ghim' && msg.type !== 'vdn-noi') return;
+  if (!msg.type.startsWith('vbdlis-ln-') && msg.type !== 'vdn-live' && msg.type !== 'vdn-ghim' && msg.type !== 'vdn-noi' && msg.type !== 'vdn-capnhat') return;
   handle(msg, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: friendlyError(e) }));
   return true; // trả lời bất đồng bộ
 });

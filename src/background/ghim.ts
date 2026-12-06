@@ -154,9 +154,9 @@ function restore(fresh: boolean) {
   });
 }
 
-/** gọi một lần lúc bộ chạy nền khởi động (đăng ký nghe sự kiện) */
-export function initGhim() {
-  void restore(false);
+/** gọi một lần lúc bộ chạy nền khởi động (đăng ký nghe sự kiện); xong khi luật của tab đã ghim đã đặt lại (nạp máy điền sau đó) */
+export function initGhim(): Promise<void> {
+  const san = restore(false);
   // mở lại Chrome: số tab cấp lại từ đầu, tab cũ không còn → bỏ hết tab (giữ kho, bảng bên hiện “Mở lại tab”)
   chrome.runtime.onStartup.addListener(() => void restore(true));
   chrome.tabs.onRemoved.addListener((tabId) => {
@@ -218,4 +218,5 @@ export function initGhim() {
     { urls: [`*://*.${GHIM_DOMAIN}/*`] },
     ['responseHeaders', 'extraHeaders']
   );
+  return san.catch(() => {});
 }

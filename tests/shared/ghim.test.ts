@@ -205,7 +205,8 @@ describe('ghim giữ qua lần tải lại tiện ích (06/12)', () => {
     expect(bg).not.toMatch(/storage\.session\.set\(\{[^}]*K_JAR/);
   });
   it('bộ chạy nền khởi động là đặt lại luật; mở lại Chrome thì bỏ tab cũ', () => {
-    expect(bg).toMatch(/export function initGhim\(\) \{\s*void restore\(false\);\s*[^\n]*\n\s*chrome\.runtime\.onStartup\.addListener\(\(\) => void restore\(true\)\);/);
+    expect(bg).toMatch(/export function initGhim\(\): Promise<void> \{\s*const san = restore\(false\);\s*[^\n]*\n\s*chrome\.runtime\.onStartup\.addListener\(\(\) => void restore\(true\)\);/);
+    expect(bg).toMatch(/return san\.catch\(\(\) => \{\}\);\n\}/);
     expect(bg).toMatch(/tt = keepTabs\(tt, urls, fresh\);\s*await save\(\);\s*await applyRules\(\);/);
   });
 });
