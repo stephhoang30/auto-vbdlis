@@ -1,10 +1,8 @@
 // Nhiều tab chạy Tự động cùng lúc (06/12): giữ chỗ TB. Mỗi tab Tự động báo bộ chạy nền các TB nó đang làm (con trỏ tiếp nhận, hồ sơ mở từ
 // danh sách, TB đang tìm) mỗi ~10 giây và trước khi nhận TB mới; bộ chạy nền (một luồng, không tranh nhau) cho giữ TB còn trống, từ chối TB tab
 // khác đang giữ. Chỗ giữ hết hạn sau LEASE_MS không báo lại (tab đóng / treo). Bản chép ở chrome.storage.local `tbLease` để các tab lọc TB khi chọn.
-// Số tab: “Số tab chạy” ở Cài đặt (tbSoTab2: số – mặc định 1, hoặc 'auto' = theo số TB còn phải làm), không quá mức máy chịu được (maxTabChay).
+// Số tab: “Số tab chạy” ở Cài đặt (tbSoTab3: số – mặc định 1, hoặc 'auto' = theo số TB còn phải làm), không quá mức máy chịu được (maxTabChay).
 // Tệp này chỉ có phần quyết định (không gọi chrome.*) để kiểm thử được.
-
-import { DEMO } from './demo';
 
 export interface Lease {
   tab: number;
@@ -14,12 +12,15 @@ export type LeaseMap = Record<string, Lease>;
 
 export const LEASE_MS = 120000;
 export const K_LEASE = 'tbLease';
-export const K_SOTAB = 'tbSoTab2'; // khóa mới: lựa chọn của bản chung phiên (tbSoTab) không tự mở lại nhiều tab
+// khóa mới mỗi lần bật lại sau khi tắt hẳn: lựa chọn số tab của bản trước (tbSoTab chung phiên, tbSoTab2 phiên riêng 06/12) không tự mở lại nhiều tab
+export const K_SOTAB = 'tbSoTab3';
 /**
  * (06/12) bản đầu cho các tab phụ CHUNG phiên với tab chính: thử thật 5 tab → 17 TB tạm hoãn trong 20 phút (máy chủ xếp hàng yêu cầu cùng
  * phiên, các tab giẫm lên nhau). Nay mỗi tab phụ một phiên riêng (src/shared/phu.ts). Cờ này để tắt hẳn khi cần.
  */
-export const NHIEU_TAB_BAT = DEMO; // bản demo (dev/nhieu-tab-demo) bật; (06/12 trưa) TẮT: thử thật phiên riêng làm lẫn phiên hai tài khoản (tab chuyên viên hiện dữ liệu của lãnh đạo) – chưa tìm ra chỗ rò cookie
+// (06/12 trưa) TẮT: thử thật phiên riêng làm lẫn phiên hai tài khoản. (07/12) BẬT lại: demo dev/nhieu-tab-demo tìm ra và sửa các chỗ rò (08b24e3,
+// cfab33e), 6 tab hai tài khoản chạy sạch. Số tab vẫn mặc định 1 tới khi người dùng chọn ở Cài đặt; phanh về một tab khi TB hoãn tăng.
+export const NHIEU_TAB_BAT: boolean = true;
 /** phanh (chrome.storage.session): số TB tạm hoãn lúc mở tab chạy thêm đầu tiên; `on` = đã phanh, chỉ chạy một tab tới khi người dùng chọn lại */
 export const K_PHANH = 'phuPhanh';
 export interface Phanh {

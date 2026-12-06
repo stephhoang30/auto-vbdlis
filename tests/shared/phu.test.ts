@@ -85,7 +85,7 @@ describe('dắt chuỗi đăng nhập của tab chạy thêm', () => {
 describe('số tab + phanh', () => {
   it('chưa chọn Số tab chạy = một tab (lựa chọn của bản chung phiên không tự mở lại nhiều tab)', () => {
     expect(tabMuon(undefined, 40, 6)).toBe(1);
-    expect(readFileSync('src/shared/lease.ts', 'utf8')).toMatch(/export const K_SOTAB = 'tbSoTab2';/);
+    expect(readFileSync('src/shared/lease.ts', 'utf8')).toMatch(/export const K_SOTAB = 'tbSoTab3';/);
   });
   it('TB tạm hoãn tăng 3 từ lúc có tab chạy thêm → phanh', () => {
     expect(phanhNhieuTab(3, 5)).toBe(false);
