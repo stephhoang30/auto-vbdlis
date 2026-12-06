@@ -136,6 +136,8 @@ export interface Opts {
   tuLuuChu?: boolean;
   tuHsq?: boolean;
   tuQT?: boolean;
+  /** tự bỏ tạm hoãn làm lại các TB máy đã hoãn vì lần chạy dừng (mặc định bật) */
+  tuLaiHoan?: boolean;
   tuCaptcha?: boolean; // tự giải CAPTCHA thanh trượt của VBDLIS (mặc định bật)
   amBao?: boolean;
   enterLuu?: boolean;

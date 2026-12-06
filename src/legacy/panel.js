@@ -347,12 +347,12 @@
     if (stage === 'chua') {
       [
         'tn', 'tnBy', 'don', 'donBy', 'lech', 'quet', 'quetBy', 'xong', 'xongBy', 'hoan', 'nhap', 'boQua', 'bienDong', 'tonTai',
-        'cv', 'cvBy', 'ld', 'ldBy', 'trk', 'trkBy', 'tra', 'traBy', 'fwd', 'tnClick', 'htClick', 'kq', 'daDung', 'kd', 'traMiss', 'sot', 'chk', 'chkTry', 'dsNo', 'sotN', 'chkN', 'ldUnk',
+        'cv', 'cvBy', 'ld', 'ldBy', 'trk', 'trkBy', 'tra', 'traBy', 'fwd', 'tnClick', 'htClick', 'kq', 'daDung', 'kd', 'traMiss', 'sot', 'chk', 'chkTry', 'dsNo', 'sotN', 'chkN', 'ldUnk', 'hoanLai',
       ].forEach((k) => delete s[k]);
     } else if (stage === 'hoan') {
       delete s.xong;
       delete s.xongBy;
-      s.hoan = { at: now, lyDo: (extra && extra.lyDo) || '', ...(extra && extra.ask ? { ask: 1 } : {}) };
+      s.hoan = { at: now, lyDo: (extra && extra.lyDo) || '', by: by || '', ...(extra && extra.ask ? { ask: 1 } : {}) };
     } else {
       delete s.hoan;
       delete s.tnClick; // đã có mốc tiếp nhận → bỏ dấu “đã bấm Lưu hồ sơ, chưa thấy báo”
@@ -15095,9 +15095,42 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   //  - lỗi khác → HOLD_RETRY_MS sau (bạn không thao tác) chạy lại.
   // Đã chạy lại RESUME_MAX lần vẫn dừng → ⏸ tạm hoãn TB (lý do của lần dừng), 🤖 đóng cửa sổ của TB đó, làm TB khác.
   // Màn hình đã dừng không có số TB (vd. sang danh sách / tiếp nhận lỗi vì trang chậm) → 5 phút sau (bạn không thao tác) cho chạy lại
+  // (06/12, bạn yêu cầu “auto xử lí lại hoãn”) TB 🤖 đã tạm hoãn vì lần chạy dừng (trang chậm, hộp báo trống, cửa sổ không hiện…) → 2 phút sau
+  // 🤖 tự bỏ hoãn làm lại, mỗi TB tối đa HOAN_LAI_MAX lần (đếm ở tiến độ – tải lại trang không đếm lại). KHÔNG tự làm lại: TB bạn tự hoãn,
+  // TB đã bấm Lưu hồ sơ mà chưa chắc đã lưu (làm lại có thể tạo hồ sơ trùng), và các lý do phải có người xem (thửa đã tồn tại / biến động,
+  // nhiều hồ sơ cùng số biên nhận, chưa ký số, lỗi Cập nhật dữ liệu pháp lý)
+  const HOAN_LAI_MAX = 2;
+  const HOAN_LAI_MS = 2 * 60 * 1000;
+  const HOAN_KHONG_LAI = /luu ho so, chua thay|ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly/;
+  const hoanLaiDuoc = (s, now) =>
+    !!s &&
+    !!s.hoan &&
+    s.hoan.by !== 'tay' &&
+    !s.hoan.ask &&
+    !!s.hoan.lyDo &&
+    !(s.tnClick && !s.tn) &&
+    (s.hoanLai || 0) < HOAN_LAI_MAX &&
+    now - (s.hoan.at || 0) >= HOAN_LAI_MS &&
+    !HOAN_KHONG_LAI.test(norm(s.hoan.lyDo));
+  function hoanLai(now) {
+    if (S.opts.tuLaiHoan === false || !userQuiet(20000)) return;
+    const ds = S.data.filter((x) => hoanLaiDuoc(S.stage[String(x.tb)], now) && !leasedOther(x.tb));
+    for (const x of ds) {
+      const id = String(x.tb);
+      const s0 = { ...S.stage[id] };
+      delete s0.hoan;
+      s0.hoanLai = (s0.hoanLai || 0) + 1;
+      S.stage[id] = s0;
+      if (!s0.ld) redoSet(id, true); // như nút “Bỏ tạm hoãn”: TB đã tiếp nhận → 🤖 tìm ở danh sách làm lại, chưa tiếp nhận → tiếp nhận sau các TB phía sau
+      saveStage(id);
+      log0(`🤖 TB ${id}: tự làm lại sau tạm hoãn (lần ${s0.hoanLai}/${HOAN_LAI_MAX})`);
+    }
+    if (ds.length) renderTop();
+  }
   async function holdRetry() {
     if (!AUTO() || isLd() || S.sweepPause || S.userStopAt) return;
     const now = Date.now();
+    hoanLai(now);
     // màn hình đã dừng không có số TB: 5 phút sau (bạn không thao tác) cho chạy lại – mỗi chữ ký tối đa 2 lần
     if (userQuiet(20000))
       for (const s0 of [...S.autoFail]) {
