@@ -173,6 +173,14 @@
     }
   }
 
+  // đồng hồ 1 giây của trang trễ bao nhiêu (trang ẩn bị Chrome hãm): cho bảng bên biết tab chạy thêm nào đang chậm
+  let brTickAt = Date.now();
+  let brTre = 0;
+  setInterval(() => {
+    const n = Date.now();
+    brTre = Math.max(n - brTickAt - 1000, Math.round(brTre * 0.7));
+    brTickAt = n;
+  }, 1000);
   // --- hộp “Xác thực người dùng” của VBDLIS (xác nhận không phải người máy) ---
   // Có bộ tự giải CAPTCHA thanh trượt (captcha.js, cùng kho mã với lớp nối): thấy hộp hiện → dừng gọn
   // lần chạy, để bộ giải kéo; tự chạy tiếp khi hộp mất. Tắt tự giải / bộ giải không xong → kêu báo
@@ -339,6 +347,8 @@
       tabId: S.tabId == null ? null : S.tabId,
       incog: !!INCOG,
       path: location.pathname,
+      khuat: document.hidden,
+      tre: brTre > 2000 ? brTre : 0,
       role: isLd() ? 'ld' : 'cv',
       ready: S.tabId !== undefined,
       autoOn: S.opts.tuDong === true,

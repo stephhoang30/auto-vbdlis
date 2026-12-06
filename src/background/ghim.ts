@@ -110,18 +110,10 @@ export function ghim(tabId: number): Promise<GhimReply> {
   });
 }
 
-/** tab `id` dùng chung kho với tab đã ghim `opener` (tab chạy thêm của “Số tab chạy”): đặt luật xong mới trả về. false = `opener` không ghim */
-export function ghimTheo(opener: number, id: number): Promise<boolean> {
-  return queue(async () => {
-    await load();
-    if (!tt || !tt.tabs.includes(opener)) return false;
-    if (!tt.tabs.includes(id)) {
-      tt = { ...tt, tabs: [...tt.tabs, id] };
-      await save();
-      await applyRules();
-    }
-    return true;
-  });
+/** cookie trong kho của tab đã ghim (để gieo đăng nhập một lần cho tab chạy thêm); null = tab này không ghim */
+export async function ghimCookies(tabId: number): Promise<JarCookie[] | null> {
+  await load();
+  return tt && tt.tabs.includes(tabId) ? alive(jar, Date.now()) : null;
 }
 
 /** bỏ ghim: bỏ luật, bỏ kho (phiên của tài khoản đã ghim mất theo), các tab đó tải lại và dùng kho chung */

@@ -91,10 +91,8 @@ describe('nhiều tab: nối vào máy điền + bộ chạy nền', () => {
   it('bộ chạy nền: giữ chỗ lần lượt, tab đóng thì nhả, mở tab ở cửa sổ riêng cùng tài khoản', () => {
     expect(sw).toMatch(/case 'vbdlis-ln-lease':[\s\S]{0,200}giuCho\(tabId,/);
     expect(sw).toMatch(/void boTabChay\(tabId\);/);
-    expect(sw).toMatch(/chrome\.windows\.create\(\{\s*url: 'about:blank',\s*focused: false,/);
-    expect(sw).toMatch(/await ghimTheo\(main\.id, id\);[\s\S]{0,400}await chrome\.tabs\.update\(id, \{ url \}\);/);
+    expect(readFileSync('src/background/phu.ts', 'utf8')).toMatch(/chrome\.windows\.create\(\{\s*url: 'about:blank',\s*focused: false,/); // tab chạy thêm: cửa sổ riêng, phiên riêng (tests/shared/phu.test.ts)
     expect(sw).toMatch(/if \(Number\(st\[kMain\]\) !== main\) return;/);
-    expect(sw).toMatch(/tabMuon\(st\[K_SOTAB\] == null \? 'auto' : st\[K_SOTAB\],/); // chưa chọn = Tự động
-    expect(sw).toMatch(/const want = NHIEU_TAB_BAT \? [\s\S]{0,200}: 1;/); // tắt: chỉ một tab, tab phụ đóng dần
+    expect(sw).toMatch(/const want = NHIEU_TAB_BAT && !\(phanh && phanh\.on\) \? tabMuon\(st\[K_SOTAB\], viec, maxTabChay\([^\n]*\) : 1;/); // chưa chọn = một tab; tắt / phanh: tab phụ đóng dần
   });
 });

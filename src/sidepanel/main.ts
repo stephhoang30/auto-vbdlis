@@ -38,7 +38,8 @@ import { ldInFilter, ldMatch, ldView } from '../shared/ld';
 import { panelIncog } from '../shared/window';
 import type { GhimTt } from '../shared/ghim';
 import { liveBan, type CapNhat } from '../shared/cap-nhat';
-import { K_SOTAB, NHIEU_TAB_BAT, maxTabChay, type SoTab } from '../shared/lease';
+import { K_PHANH, K_PHU_LOI, K_SOTAB, NHIEU_TAB_BAT, maxTabChay, type Phanh, type SoTab } from '../shared/lease';
+import { K_PHU, type Phu } from '../shared/phu';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
@@ -72,13 +73,16 @@ const S = {
   err: {} as Record<string, { at: number; text: string }>,
   tbCur: null as string | null,
   lives: {} as Record<string, Live>,
+  phu: [] as Phu[], // tab chạy thêm (mỗi tab một phiên riêng)
+  phanh: null as Phanh | null, // đã về một tab vì TB tạm hoãn tăng
+  phuLoi: null as { at: number; msg: string } | null, // lần mở tab chạy thêm gần nhất không vào được VBDLIS
   live: null as Live | null,
   winId: -1,
   winIncog: null as boolean | null, // cửa sổ chứa bảng là ẩn danh (null = chưa biết)
   ghim: null as GhimTt | null, // tab đang mang kho cookie riêng (ghim tài khoản vào tab)
   capNhat: null as CapNhat | null, // (06/12) bản tiện ích mới đã build, chưa nạp
   tuCapNhat: true, // tự cập nhật khi máy rảnh
-  soTab: 'auto' as SoTab, // số tab chạy Tự động cùng lúc ('auto' = theo số TB còn lại)
+  soTab: 1 as SoTab, // số tab chạy Tự động cùng lúc ('auto' = theo số TB còn lại)
   activeTab: -1,
   pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
   pinCur: null as string | null,
@@ -210,6 +214,43 @@ function ldOtherHtml(): string {
   const nums = v ? `<span class="ok">${ic('check')}${v.ok}</span><span>chờ ${v.cho}</span>${v.loi ? `<span class="bad">lỗi ${v.loi}</span>` : ''}` : '';
   const cls = o.need ? 'warn' : l.running ? 'run' : l.autoOn ? 'on' : 'off';
   return `<button class="ldrow ${cls}" data-a="goLd"><span class="dot"></span><span class="lb">Lãnh đạo</span>${st ? `<span class="stt">${esc(st)}</span>` : ''}<span class="nums">${nums}</span><span class="chev">${ic('right')}</span></button>`;
+}
+
+/** bảng Chuyên viên: các tab chạy thêm (mỗi tab một cửa sổ, một phiên đăng nhập riêng) – mỗi tab một dòng, bấm là tới cửa sổ đó */
+function phuHtml(): string {
+  if (isLd() || S.xem) return '';
+  const an = !!(S.live && S.live.incog);
+  const rows = S.phu
+    .filter((p) => p.an === an)
+    .sort((a, b) => a.slot - b.slot)
+    .map((p) => {
+      const l = S.lives[liveKey(p.tabId)];
+      const cap = l && l.captcha;
+      const st =
+        p.st === 'dn'
+          ? 'Đang đăng nhập'
+          : p.st === 'cho'
+            ? 'Cần đăng nhập'
+            : p.st === 'loi'
+              ? p.msg || 'Lỗi'
+              : !l
+                ? 'Đang mở'
+                : cap
+                  ? cap.auto && !cap.help
+                    ? 'Đang giải CAPTCHA'
+                    : 'Chờ xác thực'
+                  : l.need
+                    ? 'Cần bạn'
+                    : l.tre
+                      ? 'Chậm'
+                      : '';
+      const need = p.st === 'cho' || p.st === 'loi' || !!(l && (l.need || (cap && !(cap.auto && !cap.help))));
+      const cls = need ? 'warn' : p.st !== 'ok' ? 'off' : l && l.running ? 'run' : l && l.auto ? 'on' : 'off';
+      const tb = p.st === 'ok' && l && l.cur ? `<span>TB ${esc(String(l.cur))}</span>` : '';
+      return `<button class="ldrow ${cls}" data-a="goPhu" data-tab="${p.tabId}"><span class="dot"></span><span class="lb">Tab ${p.slot + 1}</span>${st ? `<span class="stt">${esc(st)}</span>` : ''}<span class="nums">${tb}</span><span class="chev">${ic('right')}</span></button>`;
+    });
+  const dung = S.phanh && S.phanh.on ? 'TB tạm hoãn tăng · về một tab' : !rows.length && S.phuLoi && Date.now() - S.phuLoi.at < 5 * 60 * 1000 ? S.phuLoi.msg || 'Không mở được tab' : '';
+  return rows.join('') + (dung ? `<div class="ldrow warn"><span class="dot"></span><span class="lb">Nhiều tab</span><span class="stt">${esc(dung)}</span></div>` : '');
 }
 
 const needsYou = (id: string | null): boolean => {
@@ -449,7 +490,7 @@ function ldListHtml(v: LdView): string {
 function hosoHtml(): string {
   const l = S.live;
   if (isLd()) return ldHosoHtml();
-  if (!S.data.length) return ldOtherHtml() + `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
+  if (!S.data.length) return ldOtherHtml() + phuHtml() + `<div class="empty">${ic('doc')}<button class="btn pri" data-a="import">${ic('up')}Nạp Excel</button></div>`;
   const id = curId();
   const tb = tbOf(id)!;
   const r = recOf(id);
@@ -498,7 +539,7 @@ function hosoHtml(): string {
   }</div><button class="icon-btn" data-a="more" aria-label="Đánh dấu">${ic('more')}</button><button class="icon-btn" data-a="prev" aria-label="TB trước">${ic('left')}</button><button class="icon-btn" data-a="next" aria-label="TB sau">${ic('right')}</button></div>${steps}${askCard}${tasks}</div>`;
 
   const log = S.logOpen && l && l.result.length ? `<div class="card logcard"><div class="lines">${linesHtml(l.result)}</div></div>` : '';
-  return capHtml() + batch + ldOtherHtml() + card + log + queueHtml(id);
+  return capHtml() + batch + ldOtherHtml() + phuHtml() + card + log + queueHtml(id);
 }
 
 // ---------- vẽ: Danh sách ----------
@@ -1038,6 +1079,9 @@ async function onAct(a: string, el: HTMLElement) {
     case 'giaiCap':
       await send({ cmd: 'giaiCap' });
       break;
+    case 'goPhu':
+      await focusTab({ tabId: Number(el.dataset.tab) } as Live);
+      break;
     case 'goLd': {
       const o = ldOther();
       await focusTab(o && o.l);
@@ -1111,6 +1155,7 @@ async function onAct(a: string, el: HTMLElement) {
       const v = String(el.dataset.v || '1');
       S.soTab = v === 'auto' ? 'auto' : Math.max(1, Number(v) || 1);
       await chrome.storage.local.set({ [K_SOTAB]: S.soTab });
+      await chrome.storage.session.remove([K_PHANH, K_PHU_LOI]); // chọn lại số tab = bỏ phanh, thử mở lại
       break;
     }
     case 'tuCapNhat':
@@ -1166,7 +1211,10 @@ async function load() {
   S.tuCapNhat = (await chrome.storage.local.get('tuCapNhat')).tuCapNhat !== false;
   {
     const so = (await chrome.storage.local.get(K_SOTAB))[K_SOTAB];
-    S.soTab = so == null || so === 'auto' ? 'auto' : Math.max(1, Number(so) || 1);
+    S.soTab = so === 'auto' ? 'auto' : Math.max(1, Number(so) || 1);
+    S.phu = (((await chrome.storage.local.get(K_PHU))[K_PHU] as Phu[]) || []).filter(Boolean);
+    S.phanh = (ses[K_PHANH] as Phanh) || null;
+    S.phuLoi = (ses[K_PHU_LOI] as any) || null;
   }
   // bảng bên đang mở: hỏi bản mới mỗi 30 giây (bộ chạy nền tự tải lại khi máy rảnh nếu bật Tự cập nhật)
   const hoiCn = () => chrome.runtime.sendMessage({ type: 'vdn-capnhat', act: 'check' }).catch(() => {});
@@ -1199,6 +1247,8 @@ chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'session') {
     if (ch.ghimTt) S.ghim = (ch.ghimTt.newValue as GhimTt) || null;
     if (ch.capNhat) S.capNhat = (ch.capNhat.newValue as CapNhat) || null;
+    if (ch[K_PHANH]) S.phanh = (ch[K_PHANH].newValue as Phanh) || null;
+    if (ch[K_PHU_LOI]) S.phuLoi = (ch[K_PHU_LOI].newValue as any) || null;
     for (const [k, c] of Object.entries(ch)) {
       if (!k.startsWith('live:')) continue;
       if (c.newValue) S.lives[k] = c.newValue as Live;
@@ -1217,6 +1267,8 @@ chrome.storage.onChanged.addListener((ch, area) => {
     if (ch.vdnTime) d.time = (ch.vdnTime.newValue as TimeMap) || {};
     if (ch.vdnErr) d.err = (ch.vdnErr.newValue as any) || {};
     if (ch.tbCur) S.tbCur = ch.tbCur.newValue == null ? null : String(ch.tbCur.newValue);
+    if (ch[K_PHU]) S.phu = ((ch[K_PHU].newValue as Phu[]) || []).filter(Boolean);
+    if (ch[K_SOTAB]) S.soTab = ch[K_SOTAB].newValue === 'auto' ? 'auto' : Math.max(1, Number(ch[K_SOTAB].newValue) || 1);
   } else return;
   render();
 });

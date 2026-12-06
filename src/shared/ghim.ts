@@ -12,9 +12,11 @@
 /** tên miền gốc của VBDLIS: mọi cookie dưới tên miền này đều thuộc kho của tab đã ghim */
 export const GHIM_DOMAIN = 'mplis.gov.vn';
 export const GHIM_HOSTS = ['bgi.mplis.gov.vn', 'authen.mplis.gov.vn'];
-/** mã luật declarativeNetRequest của phần ghim: 9100 = luật nền, 9101… = luật cookie theo tên miền */
+/** mã luật declarativeNetRequest: mỗi kho cookie một khối 20 mã – khối đầu (9100–9119) của tab đã ghim, các khối sau của tab chạy thêm
+ *  (src/shared/phu.ts). Trong khối: +0 luật nền, +1 không dùng bộ đệm, +2…+18 cookie theo tên miền, +19 chặn chuyển hướng lúc đăng nhập */
 export const GHIM_RULE_BASE = 9100;
-export const GHIM_RULE_MAX = 9199;
+export const RULE_BLOCK = 20;
+export const GHIM_RULE_MAX = GHIM_RULE_BASE + RULE_BLOCK - 1;
 
 export interface JarCookie {
   name: string;
@@ -159,6 +161,16 @@ export interface GhimRule {
   condition: { tabIds: number[]; requestDomains: string[]; resourceTypes: string[]; urlFilter?: string };
 }
 
+export interface RuleOpts {
+  /** mã luật đầu của khối (mặc định khối của tab đã ghim) */
+  base?: number;
+  /**
+   * bỏ header Location của trang chính: trình duyệt KHÔNG tự đi tiếp chuỗi chuyển hướng, bộ chạy nền ghi cookie của bước vừa xong vào kho,
+   * đặt lại luật rồi mới mở bước sau (đăng nhập ngay trong tab mang kho riêng – tự đi thì yêu cầu sau gửi cookie cũ)
+   */
+  chanChuyen?: boolean;
+}
+
 /**
  * Luật phiên cho các tab đã ghim.
  *  - luật nền (ưu tiên 1): mọi yêu cầu tới mplis.gov.vn của tab bỏ Cookie của kho chung và bỏ Set-Cookie trả về;
@@ -166,27 +178,36 @@ export interface GhimRule {
  *  - mỗi tên miền có cookie trong kho một luật đặt Cookie (chỉ https); tên miền cụ thể hơn ưu tiên cao hơn,
  *    luật ưu tiên cao đã đặt Cookie thì luật thấp không sửa được nữa.
  */
-export function buildRules(tabIds: number[], jar: JarCookie[], now: number): GhimRule[] {
+export function buildRules(tabIds: number[], jar: JarCookie[], now: number, opts: RuleOpts = {}): GhimRule[] {
   if (!tabIds.length) return [];
+  const base = opts.base == null ? GHIM_RULE_BASE : opts.base;
+  const max = base + RULE_BLOCK - 2; // mã cuối khối dành cho luật chặn chuyển hướng
   const rules: GhimRule[] = [
     {
-      id: GHIM_RULE_BASE,
+      id: base,
       priority: 1,
       action: { type: 'modifyHeaders', requestHeaders: [{ header: 'cookie', operation: 'remove' }], responseHeaders: [{ header: 'set-cookie', operation: 'remove' }] },
       condition: { tabIds, requestDomains: [GHIM_DOMAIN], resourceTypes: ALL_TYPES },
     },
     {
-      id: GHIM_RULE_BASE + 1,
+      id: base + 1,
       priority: 1,
       action: { type: 'modifyHeaders', requestHeaders: [{ header: 'cache-control', operation: 'set', value: 'no-cache' }] },
       condition: { tabIds, requestDomains: [GHIM_DOMAIN], resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest'] },
     },
   ];
   const hosts = [...new Set([...GHIM_HOSTS, ...alive(jar, now).map((c) => c.domain)])].filter(inGhimDomain).sort();
-  let id = GHIM_RULE_BASE + 2;
+  if (opts.chanChuyen)
+    rules.push({
+      id: base + RULE_BLOCK - 1,
+      priority: 1,
+      action: { type: 'modifyHeaders', responseHeaders: [{ header: 'location', operation: 'remove' }] },
+      condition: { tabIds, requestDomains: [GHIM_DOMAIN], resourceTypes: ['main_frame'] },
+    });
+  let id = base + 2;
   for (const h of hosts) {
     const value = cookieHeader(jar, h, now);
-    if (!value || id > GHIM_RULE_MAX) continue;
+    if (!value || id > max) continue;
     rules.push({
       id: id++,
       priority: 1 + h.split('.').length,

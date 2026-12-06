@@ -2537,7 +2537,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   async function leaseSend(more) {
     let r = null;
     try {
-      r = await send({ type: 'vbdlis-ln-lease', ids: leaseIds(more), cv: !isLd(), viec: viecCon() });
+      r = await send({ type: 'vbdlis-ln-lease', ids: leaseIds(more), cv: !isLd(), viec: viecCon(), hoan: S.data.filter((x) => stageOf(x) === 'hoan').length });
     } catch (e) {}
     if (!r || !r.ok) return null;
     S.leaseAt = Date.now();
@@ -8553,7 +8553,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       audioReady();
       setStatus('🤖 Tự động hết: BẬT – tiện ích tự chạy màn hình đang mở.');
       // nhận tab này là tab chạy TRƯỚC khi ghi tuDong – tab chạy cũ không tưởng mình vẫn là tab chạy dù chỉ chốc lát
-      send({ type: 'vbdlis-ln-claim', cv: !isLd(), viec: viecCon() })
+      send({ type: 'vbdlis-ln-claim', cv: !isLd(), viec: viecCon(), hoan: S.data.filter((x) => stageOf(x) === 'hoan').length })
         .then((r) => {
           if (r && r.ok && r.tabId != null) S.autoTab = r.tabId;
         })

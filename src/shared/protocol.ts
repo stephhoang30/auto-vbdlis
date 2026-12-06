@@ -95,6 +95,12 @@ export interface Live {
   pageErr?: { at: number; text: string; n: number } | null;
   /** tab mang kho cookie riêng (đã ghim tài khoản) – nằm ở cửa sổ thường nhưng dùng tùy chọn của cửa sổ ẩn danh */
   ghim?: boolean;
+  /** tab chạy thêm (phiên đăng nhập riêng): số ô 1…5; 0 / không có = không phải */
+  phu?: number;
+  /** trang đang bị ẩn (tab nằm sau / cửa sổ bị che kín) – Chrome hãm đồng hồ của trang ẩn */
+  khuat?: boolean;
+  /** đồng hồ 1 giây của trang đang trễ bao nhiêu ms (lớn = đang bị hãm nặng) */
+  tre?: number;
   scanN: number;
   /** đang ghi thao tác (bộ ghi recorder.js) */
   rec?: boolean;

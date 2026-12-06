@@ -1,7 +1,7 @@
 // Nhiều tab chạy Tự động cùng lúc (06/12): giữ chỗ TB. Mỗi tab Tự động báo bộ chạy nền các TB nó đang làm (con trỏ tiếp nhận, hồ sơ mở từ
 // danh sách, TB đang tìm) mỗi ~10 giây và trước khi nhận TB mới; bộ chạy nền (một luồng, không tranh nhau) cho giữ TB còn trống, từ chối TB tab
 // khác đang giữ. Chỗ giữ hết hạn sau LEASE_MS không báo lại (tab đóng / treo). Bản chép ở chrome.storage.local `tbLease` để các tab lọc TB khi chọn.
-// Số tab: “Số tab chạy” ở Cài đặt (tbSoTab: số, hoặc 'auto' = theo số TB còn phải làm – mặc định), không quá mức máy chịu được (maxTabChay).
+// Số tab: “Số tab chạy” ở Cài đặt (tbSoTab2: số – mặc định 1, hoặc 'auto' = theo số TB còn phải làm), không quá mức máy chịu được (maxTabChay).
 // Tệp này chỉ có phần quyết định (không gọi chrome.*) để kiểm thử được.
 
 export interface Lease {
@@ -12,13 +12,25 @@ export type LeaseMap = Record<string, Lease>;
 
 export const LEASE_MS = 120000;
 export const K_LEASE = 'tbLease';
-export const K_SOTAB = 'tbSoTab';
+export const K_SOTAB = 'tbSoTab2'; // khóa mới: lựa chọn của bản chung phiên (tbSoTab) không tự mở lại nhiều tab
 /**
- * (06/12 11h35) TẮT chạy nhiều tab cùng tài khoản: thử thật 5 tab cùng phiên damlv → 7 TB tạm hoãn trong vài phút, tab phụ đứng ở hộp
- * “Thông báo” trống ở Nhập đơn. Máy chủ VBDLIS giữ trạng thái theo phiên (yêu cầu cùng phiên xếp hàng) nên các tab cùng phiên giẫm lên nhau.
- * Bật lại khi mỗi tab có phiên đăng nhập riêng.
+ * (06/12) bản đầu cho các tab phụ CHUNG phiên với tab chính: thử thật 5 tab → 17 TB tạm hoãn trong 20 phút (máy chủ xếp hàng yêu cầu cùng
+ * phiên, các tab giẫm lên nhau). Nay mỗi tab phụ một phiên riêng (src/shared/phu.ts). Cờ này để tắt hẳn khi cần.
  */
-export const NHIEU_TAB_BAT = false;
+export const NHIEU_TAB_BAT = true;
+/** phanh (chrome.storage.session): số TB tạm hoãn lúc mở tab chạy thêm đầu tiên; `on` = đã phanh, chỉ chạy một tab tới khi người dùng chọn lại */
+export const K_PHANH = 'phuPhanh';
+export interface Phanh {
+  base: number;
+  on: boolean;
+  at: number;
+}
+/** lỗi gần nhất khi mở tab chạy thêm (chrome.storage.session) – 5 phút sau mới thử lại */
+export const K_PHU_LOI = 'phuLoi';
+/** từ lúc có tab chạy thêm mà số TB tạm hoãn tăng ≥ 3 → dừng chạy nhiều tab */
+export function phanhNhieuTab(base: number, hoan: number): boolean {
+  return hoan - base >= 3;
+}
 export type SoTab = number | 'auto';
 
 /**
