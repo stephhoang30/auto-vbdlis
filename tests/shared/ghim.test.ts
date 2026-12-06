@@ -1,7 +1,7 @@
 // Ghim tài khoản vào tab: kho cookie riêng của tab + luật declarativeNetRequest theo tab.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GHIM_RULE_BASE, alive, applySetCookie, buildRules, cookieHeader, fromChrome, inGhimDomain, isLoginRedirect, keepTabs, parseSetCookie, type JarCookie } from '../../src/shared/ghim';
+import { CHAN_WS_UU_TIEN, GHIM_RULE_BASE, RULE_BLOCK, alive, applySetCookie, buildRules, cookieHeader, fromChrome, inGhimDomain, isLoginRedirect, keepTabs, moTuTrang, nhanCookie, parseSetCookie, type JarCookie } from '../../src/shared/ghim';
 import { panelIncog } from '../../src/shared/window';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -207,6 +207,48 @@ describe('ghim giữ qua lần tải lại tiện ích (06/12)', () => {
   it('bộ chạy nền khởi động là đặt lại luật; mở lại Chrome thì bỏ tab cũ', () => {
     expect(bg).toMatch(/export function initGhim\(\): Promise<void> \{\s*const san = restore\(false\);\s*[^\n]*\n\s*chrome\.runtime\.onStartup\.addListener\(\(\) => void restore\(true\)\);/);
     expect(bg).toMatch(/return san\.catch\(\(\) => \{\}\);\n\}/);
-    expect(bg).toMatch(/tt = keepTabs\(tt, urls, fresh\);\s*await save\(\);\s*await applyRules\(\);/);
+    expect(bg).toMatch(/tt = keepTabs\(tt, giu, fresh\);\s*await save\(\);\s*await applyRules\(\);/);
+    // (07/12) luật vừa mất (tiện ích tải lại) → không tin Set-Cookie gửi trước lúc đặt lại, mở lại / tải lại trang
+    expect(bg).toMatch(/if \(!coLuat && tt\.tabs\.length\) \{\s*khe\.datLai\(\);\s*if \(tt\.tabId != null\) await moLai\(/);
+    expect(bg).toMatch(/const gui = guiLucCua\(d\.requestId\);[\s\S]{0,160}!khe\.tin\(gui\)\) return;/);
+  });
+});
+
+describe('demo nhiều tab 07/12', () => {
+  it('tab mới do tab mang kho riêng mở: nhận cửa sổ in (lúc tạo còn trống) và trang VBDLIS, bỏ tab người dùng tự mở', () => {
+    expect(moTuTrang({ pendingUrl: '' })).toBe(true);
+    expect(moTuTrang({ url: 'about:blank' })).toBe(true);
+    expect(moTuTrang({ pendingUrl: 'https://bgi.mplis.gov.vn/dc/InAn' })).toBe(true);
+    expect(moTuTrang({ pendingUrl: 'chrome://newtab/' })).toBe(false);
+    expect(moTuTrang({ pendingUrl: 'https://www.google.com/' })).toBe(false);
+    expect(moTuTrang({ pendingUrl: 'https://mplis.gov.vn.evil.com/' })).toBe(false);
+  });
+
+  it('mã phiên ASP.NET: kho đã có thì chỉ trang chính được đổi', () => {
+    const s1 = ck({ name: 'ASP.NET_SessionId', value: 'S1', secure: false });
+    const s2 = { ...s1, value: 'S2' };
+    const jar = [s1, ck({ name: '.AspNet.ApplicationCookie', value: 'T1' })];
+    expect(nhanCookie(jar, s2, false, NOW)).toBe(false); // yêu cầu gửi lúc luật chưa mang mã phiên
+    expect(nhanCookie(jar, s2, true, NOW)).toBe(true); // đăng nhập lại
+    expect(nhanCookie(jar, { ...s1 }, false, NOW)).toBe(true);
+    expect(nhanCookie(jar, { ...s2, del: true }, false, NOW)).toBe(true);
+    expect(nhanCookie([], s2, false, NOW)).toBe(true);
+    expect(nhanCookie(jar, ck({ name: '.AspNet.ApplicationCookie', value: 'T2' }), false, NOW)).toBe(true); // gia hạn cookie đăng nhập
+  });
+
+  it('chặn WebSocket ở tab mang kho riêng, ưu tiên cao hơn mọi luật cookie', () => {
+    const rules = buildRules([7], [ck({ name: 'x', value: '1' }), ck({ name: 'y', value: '2', domain: '.mplis.gov.vn', hostOnly: false })], NOW);
+    const chan = rules.find((r) => r.action.type === 'block');
+    expect(chan).toBeTruthy();
+    expect(chan!.id).toBe(GHIM_RULE_BASE + RULE_BLOCK - 2);
+    expect(chan!.condition.resourceTypes).toEqual(['websocket']);
+    expect(chan!.condition.tabIds).toEqual([7]);
+    for (const r of rules) if (r !== chan) expect(r.priority).toBeLessThan(CHAN_WS_UU_TIEN);
+    expect(new Set(rules.map((r) => r.id)).size).toBe(rules.length);
+  });
+
+  it('tiện ích có quyền với wss:// của VBDLIS (thiếu thì luật chặn WebSocket không ăn)', () => {
+    const m = JSON.parse(readFileSync(new URL('../../manifest.src.json', import.meta.url), 'utf8'));
+    expect(m.host_permissions).toContain('wss://*.mplis.gov.vn/*');
   });
 });

@@ -4,8 +4,10 @@
 // - Bấm biểu tượng tiện ích → mở bảng bên.
 // Phần định tuyến `vbdlis-ln-*` giữ đúng hành vi của background.js bản 1.0.3.
 
-import { boGhim, ghim, initGhim, isGhim, moLaiGhim } from './ghim';
-import { CAN_DN, dsPhu, initPhu, khiPhuDoi, moPhu, phuOf } from './phu';
+import { boGhim, datLaiGhim, ghim, initGhim, isGhim, moLaiGhim, tabGhimChinh } from './ghim';
+import { K_DO, demoTat, initKheLuat } from './khe-luat';
+import { CAN_DN, datLaiPhu, dsPhu, initPhu, khiPhuDoi, moPhu, phuOf } from './phu';
+import { DEMO } from '../shared/demo';
 import { noiTabDangMo } from './noi-tab';
 import { capNhatMoi, liveBan, nenTaiLai, type CapNhat } from '../shared/cap-nhat';
 import type { Live } from '../shared/protocol';
@@ -22,7 +24,60 @@ const VBDLIS = /^https:\/\/bgi\.mplis\.gov\.vn\//i;
 const liveKey = (tabId: number) => `live:${tabId}`;
 
 // ghim tài khoản vào tab (kho cookie riêng theo tab); nạp máy điền vào tab sau khi luật của tab đã ghim đặt lại xong
-const ghimSan = Promise.all([initGhim(), initPhu()]).then(() => {}); // luật cookie của tab đã ghim + các tab chạy thêm
+initKheLuat(); // ghi lúc gửi từng yêu cầu: khoảng hở luật lúc tiện ích tải lại (src/background/khe-luat.ts)
+const ghimSan = Promise.all([initGhim(), initPhu()]).then(async () => {
+  await chrome.storage.local.remove(K_DO).catch(() => {}); // tab để trống trước khi tự tải lại: đã mở lại
+}); // luật cookie của tab đã ghim + các tab chạy thêm
+
+/**
+ * tải lại tiện ích (tự cập nhật / bấm Cập nhật). Luật cookie theo tab mất tới khi bộ chạy nền mới đặt lại → trước đó để trống các tab mang kho
+ * riêng (không gửi yêu cầu bằng cookie kho chung, không có Set-Cookie của chúng rơi vào kho chung), bộ chạy nền mới mở lại trang cũ.
+ */
+async function trongTabRieng() {
+  const ids = [await tabGhimChinh(), ...(await dsPhu()).map((p) => p.tabId)].filter((x): x is number => x != null);
+  const tabs: Record<string, string> = {};
+  for (const id of ids) {
+    const t = await chrome.tabs.get(id).catch(() => null);
+    if (t && t.url && VBDLIS.test(t.url)) tabs[String(id)] = t.url;
+  }
+  if (!Object.keys(tabs).length) return {};
+  await chrome.storage.local.set({ [K_DO]: { at: Date.now(), tabs } });
+  await Promise.all(Object.keys(tabs).map((id) => chrome.tabs.update(Number(id), { url: 'about:blank' }).catch(() => {})));
+  await new Promise((r) => setTimeout(r, 400));
+  return tabs;
+}
+async function taiLaiAnToan() {
+  const tabs = await trongTabRieng().catch(() => ({}) as Record<string, string>);
+  chrome.runtime.reload();
+  // còn chạy tới đây = không tải lại được → mở lại các trang vừa để trống
+  setTimeout(() => {
+    for (const [id, url] of Object.entries(tabs)) void chrome.tabs.update(Number(id), { url }).catch(() => {});
+    void chrome.storage.local.remove(K_DO).catch(() => {});
+  }, 5000);
+}
+
+// bản demo: kịch bản thử (dev/nhieu-tab-demo/run.mjs) gọi thẳng ghim / mở tab chạy thêm, mô phỏng tiện ích tải lại
+if (DEMO)
+  (globalThis as unknown as Record<string, unknown>).__avDemo = {
+    ghim,
+    boGhim,
+    moPhu,
+    dsPhu,
+    isGhim,
+    ghimSan,
+    /** như taiLaiAnToan (coTrong) hoặc tải lại kiểu khác: bộ chạy nền “tắt” + mất luật `ms` mili giây, rồi bộ chạy nền mới đặt lại luật */
+    async moPhongTaiLai(ms: number, coTrong: boolean) {
+      if (coTrong) await trongTabRieng();
+      demoTat(true);
+      const r = await chrome.declarativeNetRequest.getSessionRules();
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: r.map((x) => x.id) });
+      await new Promise((ok) => setTimeout(ok, ms));
+      demoTat(false);
+      await Promise.all([datLaiGhim(), datLaiPhu()]);
+      await chrome.storage.local.remove(K_DO);
+      return r.length;
+    },
+  };
 // nhiều tab đang tắt hẳn → tab chạy thêm còn mở từ bản trước thì đóng ngay khi bộ chạy nền khởi động
 if (!NHIEU_TAB_BAT)
   void ghimSan.then(async () => {
@@ -77,7 +132,7 @@ async function checkCapNhat(force = false): Promise<CapNhat | null> {
     const lives = Object.entries(ses)
       .filter(([k, v]) => k.startsWith('live:') && v)
       .map(([, v]) => v as Partial<Live>);
-    if (nenTaiLai(cn, lives, now, loc[K_TU_CN] !== false)) chrome.runtime.reload();
+    if (nenTaiLai(cn, lives, now, loc[K_TU_CN] !== false)) void taiLaiAnToan();
     return cn;
   } finally {
     cnBusy = false;
@@ -471,7 +526,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
     case 'vdn-capnhat': {
       if (tab) return { ok: false, error: 'Lệnh không hợp lệ' };
       if (msg.act === 'now') {
-        setTimeout(() => chrome.runtime.reload(), 300); // trả lời bảng bên trước
+        setTimeout(() => void taiLaiAnToan(), 300); // trả lời bảng bên trước
         return { ok: true };
       }
       return { ok: true, cn: (await checkCapNhat(true)) || null };

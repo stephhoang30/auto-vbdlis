@@ -124,6 +124,9 @@ describe('nối vào bộ chạy nền', () => {
   it('luật đặt xong mới mở địa chỉ; cookie gieo qua hatGiong; mỗi bước lưu kho + đặt luật rồi mới đi tiếp', () => {
     expect(bg).toMatch(/const seed = hatGiong\(await cookiesOf\(main\)\);/);
     expect(bg).toMatch(/await save\(\);\s*await applyRules\(\);[^\n]*\n\s*await chrome\.tabs\.update\(t\.id, \{ url \}\);/);
-    expect(bg).toMatch(/await save\(\);\s*if \(changed \|\| sau\.st !== p\.st\) await applyRules\(\);\s*if \(di\) await chrome\.tabs\.update\(p\.tabId, \{ url: di \}\)/);
+    // (07/12) luật trước, lưu sau: yêu cầu kế của trang mang ngay cookie mới
+    expect(bg).toMatch(/if \(changed \|\| sau\.st !== p\.st\) await applyRules\(\);[^\n]*\n\s*await save\(\);\s*if \(di\) await chrome\.tabs\.update\(p\.tabId, \{ url: di \}\)/);
+    expect(bg).toMatch(/const gui = guiLucCua\(d\.requestId\);[\s\S]{0,200}!khe\.tin\(gui\)\) return;/);
+    expect(bg).toMatch(/!nhanCookie\(jar, c, d\.type === 'main_frame', now\)/);
   });
 });

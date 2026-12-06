@@ -13,7 +13,8 @@
 export const GHIM_DOMAIN = 'mplis.gov.vn';
 export const GHIM_HOSTS = ['bgi.mplis.gov.vn', 'authen.mplis.gov.vn'];
 /** mã luật declarativeNetRequest: mỗi kho cookie một khối 20 mã – khối đầu (9100–9119) của tab đã ghim, các khối sau của tab chạy thêm
- *  (src/shared/phu.ts). Trong khối: +0 luật nền, +1 không dùng bộ đệm, +2…+18 cookie theo tên miền, +19 chặn chuyển hướng lúc đăng nhập */
+ *  (src/shared/phu.ts). Trong khối: +0 luật nền, +1 không dùng bộ đệm, +2…+17 cookie theo tên miền, +18 chặn WebSocket,
+ *  +19 chặn chuyển hướng lúc đăng nhập */
 export const GHIM_RULE_BASE = 9100;
 export const RULE_BLOCK = 20;
 export const GHIM_RULE_MAX = GHIM_RULE_BASE + RULE_BLOCK - 1;
@@ -122,6 +123,21 @@ export function parseSetCookie(line: string, url: string, now: number): (JarCook
 
 const same = (a: JarCookie, b: JarCookie) => a.name === b.name && a.domain === b.domain && a.path === b.path;
 
+export const CHAN_WS_UU_TIEN = 100;
+const PHIEN = /^asp\.net_sessionid$/i;
+
+/**
+ * (07/12 demo) Set-Cookie này có được ghi vào kho riêng không. Kho đã có mã phiên ASP.NET mà máy chủ trả mã phiên KHÁC cho một yêu cầu
+ * không phải trang chính → bỏ: đó là yêu cầu gửi lúc luật chưa mang mã phiên (trang đầu tiên của tab vừa mở gọi máy chủ ngay, trước khi
+ * luật kịp đặt) – máy chủ cấp phiên mới cho từng yêu cầu như thế, mã sau cùng đè mã của trang → trang báo “Invalid Token” tới khi tải lại.
+ * ASP.NET không tự đổi mã phiên của yêu cầu có mang mã (phiên hết hạn vẫn dùng lại mã cũ), nên bỏ ở đây không làm mất phiên thật.
+ */
+export function nhanCookie(jar: JarCookie[], c: JarCookie & { del?: boolean }, trangChinh: boolean, now: number): boolean {
+  if (c.del || trangChinh || !PHIEN.test(c.name)) return true;
+  const cu = alive(jar, now).find((x) => PHIEN.test(x.name) && same(x, c));
+  return !cu || cu.value === c.value;
+}
+
 /** ghi một cookie máy chủ vừa đặt / xoá vào kho; trả kho mới (không sửa kho cũ) */
 export function applySetCookie(jar: JarCookie[], c: JarCookie & { del?: boolean }): JarCookie[] {
   const rest = jar.filter((x) => !same(x, c));
@@ -146,6 +162,17 @@ export function cookieHeader(jar: JarCookie[], host: string, now: number): strin
     .join('; ');
 }
 
+/**
+ * (07/12) tab mới có opener là tab mang kho riêng: chỉ coi là tab DO TRANG mở ra (cửa sổ in, liên kết mở tab mới…) khi lúc tạo nó đã đang
+ * đi tới VBDLIS. Chrome gán opener cả cho tab mở bằng Cmd+T / thanh địa chỉ khi tab đang đứng là tab đã ghim (demo nhiều tab bắt được:
+ * tab Chuyên viên mở sau tab Lãnh đạo bị gộp vào kho Lãnh đạo, mọi tab chạy thêm mở từ nó chạy bằng tài khoản Lãnh đạo).
+ */
+export function moTuTrang(tab: { pendingUrl?: string; url?: string }): boolean {
+  const di = String(tab.pendingUrl || tab.url || '');
+  if (!di || di === 'about:blank') return true; // window.open của trang: lúc tạo tab còn trống (demo: cửa sổ in)
+  return /^https?:\/\/([a-z0-9-]+\.)*mplis\.gov\.vn\//i.test(di); // chrome://newtab/ (Cmd+T), trang khác → không
+}
+
 /** máy chủ đẩy trang chính về trang đăng nhập → phiên trong kho đã hết hạn */
 export function isLoginRedirect(status: number, location: string): boolean {
   if (status < 300 || status >= 400 || !location) return false;
@@ -157,8 +184,8 @@ const ALL_TYPES = ['main_frame', 'sub_frame', 'stylesheet', 'script', 'image', '
 export interface GhimRule {
   id: number;
   priority: number;
-  action: { type: 'modifyHeaders'; requestHeaders?: { header: string; operation: 'set' | 'remove'; value?: string }[]; responseHeaders?: { header: string; operation: 'remove' }[] };
-  condition: { tabIds: number[]; requestDomains: string[]; resourceTypes: string[]; urlFilter?: string };
+  action: { type: 'modifyHeaders' | 'block'; requestHeaders?: { header: string; operation: 'set' | 'remove'; value?: string }[]; responseHeaders?: { header: string; operation: 'remove' }[] };
+  condition: { tabIds: number[]; requestDomains: string[]; resourceTypes: string[]; urlFilter?: string; regexFilter?: string };
 }
 
 export interface RuleOpts {
@@ -181,7 +208,7 @@ export interface RuleOpts {
 export function buildRules(tabIds: number[], jar: JarCookie[], now: number, opts: RuleOpts = {}): GhimRule[] {
   if (!tabIds.length) return [];
   const base = opts.base == null ? GHIM_RULE_BASE : opts.base;
-  const max = base + RULE_BLOCK - 2; // mã cuối khối dành cho luật chặn chuyển hướng
+  const max = base + RULE_BLOCK - 3; // hai mã cuối khối: chặn WebSocket, chặn chuyển hướng
   const rules: GhimRule[] = [
     {
       id: base,
@@ -196,6 +223,16 @@ export function buildRules(tabIds: number[], jar: JarCookie[], now: number, opts
       condition: { tabIds, requestDomains: [GHIM_DOMAIN], resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest'] },
     },
   ];
+  // (07/12 demo) luật đặt Cookie KHÔNG ăn vào bắt tay WebSocket (Chrome tự gắn cookie kho chung / bỏ trống): SignalR (chuông thông báo) của
+  // tab mang kho riêng thành của tài khoản kia hoặc chưa đăng nhập. Chặn WebSocket ở các tab này → SignalR tự lùi về gọi thường (long polling),
+  // đi qua luật cookie như mọi yêu cầu khác. Ưu tiên cao hơn mọi luật cookie: DNR chỉ làm theo luật ưu tiên cao nhất khớp yêu cầu
+  // (chặn ưu tiên 1 thua luật đặt Cookie ưu tiên 3–4 → WebSocket vẫn đi).
+  rules.push({
+    id: base + RULE_BLOCK - 2,
+    priority: CHAN_WS_UU_TIEN,
+    action: { type: 'block' },
+    condition: { tabIds, requestDomains: [GHIM_DOMAIN], resourceTypes: ['websocket'] },
+  });
   const hosts = [...new Set([...GHIM_HOSTS, ...alive(jar, now).map((c) => c.domain)])].filter(inGhimDomain).sort();
   if (opts.chanChuyen)
     rules.push({

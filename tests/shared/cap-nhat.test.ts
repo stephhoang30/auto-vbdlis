@@ -49,10 +49,13 @@ describe('nối dây', () => {
     expect(build).toMatch(/const fresh = filesOf\(from\)\.sort\(\(a, b\) => Number\(a === 'build\.json'\) - Number\(b === 'build\.json'\)\);/);
   });
   it('bộ chạy nền: nạp máy điền vào tab sau khi đặt lại ghim; xét bản mới mỗi lần máy điền báo trạng thái', () => {
-    expect(sw).toMatch(/const ghimSan = Promise\.all\(\[initGhim\(\), initPhu\(\)\]\)\.then\(\(\) => \{\}\);/);
+    expect(sw).toMatch(/initKheLuat\(\);[^\n]*\nconst ghimSan = Promise\.all\(\[initGhim\(\), initPhu\(\)\]\)\.then\(/);
     expect(sw.match(/ghimSan\.then\(\(\) => noiTabDangMo\(\)\)/g)?.length).toBe(2);
     expect(sw).toMatch(/void checkCapNhat\(\); \/\/ máy điền báo trạng thái/);
-    expect(sw).toMatch(/if \(nenTaiLai\(cn, lives, now, loc\[K_TU_CN\] !== false\)\) chrome\.runtime\.reload\(\);/);
+    // (07/12) tải lại qua taiLaiAnToan: để trống tab mang kho riêng trước, bộ chạy nền mới mở lại
+    expect(sw).toMatch(/if \(nenTaiLai\(cn, lives, now, loc\[K_TU_CN\] !== false\)\) void taiLaiAnToan\(\);/);
+    expect(sw).toMatch(/setTimeout\(\(\) => void taiLaiAnToan\(\), 300\)/);
+    expect(sw.match(/chrome\.runtime\.reload\(\)/g)?.length).toBe(1);
     expect(sw).toMatch(/msg\.type !== 'vdn-capnhat'\) return;/);
   });
 });

@@ -1,6 +1,7 @@
 // Tab chạy thêm, mỗi tab một phiên đăng nhập riêng (phần gọi Chrome). Phần quyết định + lý do ở src/shared/phu.ts.
 // Kho cookie + trạng thái lưu ở chrome.storage.local (tải lại tiện ích không mất phiên của các tab đang chạy).
-import { GHIM_DOMAIN, alive, applySetCookie, buildRules, fromChrome, inGhimDomain, isLoginRedirect, parseSetCookie, type JarCookie } from '../shared/ghim';
+import { GHIM_DOMAIN, alive, applySetCookie, buildRules, fromChrome, inGhimDomain, isLoginRedirect, moTuTrang, nhanCookie, parseSetCookie, type JarCookie } from '../shared/ghim';
+import { dangTat, guiLucCua, kheLuat, moLai, tabDo } from './khe-luat';
 import { K_PHU, K_PHU_JAR, PHU_RULE_MAX, PHU_RULE_MIN, buocDangNhap, giuPhu, hatGiong, phuCua, phuRuleBase, slotTrong, type Phu } from '../shared/phu';
 import { ghimCookies } from './ghim';
 
@@ -8,6 +9,7 @@ const NOTE_ID = 'phu-dn';
 
 let ds: Phu[] = [];
 let jars: Record<string, JarCookie[]> = {};
+const khe = kheLuat();
 let ready: Promise<void> | null = null;
 function load(): Promise<void> {
   if (!ready)
@@ -104,13 +106,31 @@ function restore(fresh: boolean) {
   return queue(async () => {
     await load();
     if (!ds.length) return;
+    const coLuat = (await chrome.declarativeNetRequest.getSessionRules()).some((r) => r.id >= PHU_RULE_MIN && r.id <= PHU_RULE_MAX);
     const open = new Set<number>();
-    for (const t of await chrome.tabs.query({})) if (t.id != null) open.add(t.id);
+    const urls = new Map<number, string>();
+    for (const t of await chrome.tabs.query({}))
+      if (t.id != null) {
+        open.add(t.id);
+        urls.set(t.id, t.url || t.pendingUrl || '');
+      }
     ds = giuPhu(ds, open, fresh);
     await save();
     await applyRules();
+    // luật vừa mất (tiện ích tải lại): như tab đã ghim (src/background/khe-luat.ts)
+    if (!coLuat && ds.length) {
+      khe.datLai();
+      await moLai(
+        ds.filter((p) => p.st === 'ok').map((p) => p.tabId),
+        urls,
+        await tabDo()
+      );
+    }
   });
 }
+
+/** đặt lại luật từ kho đã lưu như lúc bộ chạy nền khởi động (demo nhiều tab mô phỏng tiện ích tự tải lại) */
+export const datLaiPhu = (): Promise<void> => restore(false);
 
 /** gọi một lần lúc bộ chạy nền khởi động; xong khi luật của các tab chạy thêm đã đặt lại */
 export function initPhu(): Promise<void> {
@@ -131,9 +151,9 @@ export function initPhu(): Promise<void> {
       }
     });
   });
-  // tab do tab chạy thêm mở ra (cửa sổ in, tải tệp…) dùng chung kho của nó
+  // tab do tab chạy thêm mở ra (cửa sổ in, tải tệp…) dùng chung kho của nó; tab người dùng tự mở thì không (moTuTrang)
   chrome.tabs.onCreated.addListener((tab) => {
-    if (tab.id == null || tab.openerTabId == null) return;
+    if (dangTat() || tab.id == null || tab.openerTabId == null || !moTuTrang(tab)) return;
     const id = tab.id;
     const opener = tab.openerTabId;
     void queue(async () => {
@@ -141,8 +161,8 @@ export function initPhu(): Promise<void> {
       const p = phuCua(ds, opener);
       if (!p || p.tabs.includes(id)) return;
       ds = ds.map((x) => (x.slot === p.slot ? { ...x, tabs: [...x.tabs, id] } : x));
+      await applyRules(); // luật trước: yêu cầu đầu của tab mới đang tới
       await save();
-      await applyRules();
     });
   });
   // đang đăng nhập mà trình duyệt vẫn tự đi tiếp chuỗi chuyển hướng (luật chặn không ăn) → ghi lại để soát
@@ -162,11 +182,12 @@ export function initPhu(): Promise<void> {
   // máy chủ đổi cookie → ghi vào kho của tab; trang chính lúc đang đăng nhập → dắt từng bước chuyển hướng
   chrome.webRequest.onHeadersReceived.addListener(
     (d) => {
-      if (d.tabId < 0) return;
+      if (dangTat() || d.tabId < 0) return;
+      const gui = guiLucCua(d.requestId);
       void queue(async () => {
         await load();
         const p = phuCua(ds, d.tabId);
-        if (!p) return;
+        if (!p || !khe.tin(gui)) return;
         const now = Date.now();
         let jar = jars[p.slot] || [];
         let changed = false;
@@ -177,20 +198,27 @@ export function initPhu(): Promise<void> {
           if (name !== 'set-cookie' || !h.value) continue;
           for (const line of h.value.split('\n')) {
             const c = parseSetCookie(line, d.url, now);
-            if (!c || !inGhimDomain(c.domain)) continue;
+            if (!c || !inGhimDomain(c.domain) || !nhanCookie(jar, c, d.type === 'main_frame', now)) continue;
             jar = applySetCookie(jar, c);
             changed = true;
           }
         }
         let sau: Phu = p;
         let di = '';
+        let taiLai = false;
         if (d.type === 'main_frame' && d.tabId === p.tabId) {
           if (p.st === 'dn' || p.st === 'cho') {
             const b = buocDangNhap(d.statusCode, d.url, location, p.buoc);
             if (b.k === 'di') {
               sau = { ...p, st: 'dn', buoc: p.buoc + 1, msg: '' };
               di = b.url;
-            } else if (b.k === 'xong') sau = { ...p, st: 'ok', okAt: now, msg: '' };
+            } else if (b.k === 'xong') {
+              sau = { ...p, st: 'ok', okAt: now, msg: '' };
+              // (07/12 demo) trang đầu tiên được máy chủ cấp phiên mới (Set-Cookie ASP.NET_SessionId) mà script của trang gọi máy chủ ngay,
+              // trước khi luật mang cookie mới kịp đặt → mỗi yêu cầu đó máy chủ cấp thêm một phiên, mã chống giả mạo của trang không
+              // khớp (Invalid Token). Luật đã có phiên → tải lại trang một lần cho trang chạy trên đúng một phiên.
+              taiLai = changed;
+            }
             else if (b.k === 'cho') sau = p.st === 'cho' ? p : { ...p, st: 'cho', msg: CAN_DN };
             else sau = { ...p, st: 'loi', msg: b.msg };
           } else if (p.st === 'ok' && isLoginRedirect(d.statusCode, location)) {
@@ -205,9 +233,10 @@ export function initPhu(): Promise<void> {
         if (!changed && sau === p) return;
         if (changed) jars = { ...jars, [p.slot]: jar };
         ds = ds.map((x) => (x.slot === p.slot ? sau : x));
+        if (changed || sau.st !== p.st) await applyRules(); // luật trước, lưu sau: yêu cầu kế của trang mang ngay cookie mới
         await save();
-        if (changed || sau.st !== p.st) await applyRules();
         if (di) await chrome.tabs.update(p.tabId, { url: di }).catch(() => {});
+        if (taiLai) await chrome.tabs.reload(p.tabId).catch(() => {});
         if (sau.st !== p.st) {
           if (sau.st === 'cho')
             chrome.notifications.create(NOTE_ID, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'), title: 'auto-vbdlis', message: 'Tab chạy thêm cần đăng nhập', priority: 2 });

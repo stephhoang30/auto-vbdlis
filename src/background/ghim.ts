@@ -4,7 +4,8 @@
 // lại tiện ích): mỗi lần tải lại tiện ích tab Lãnh đạo thành tab thường, dùng chung vai trò + phiên với tab Chuyên viên (“nhầm role”).
 // storage.session chỉ còn bản sao ghimTt (không cookie) cho bảng bên đọc.
 // Phần tính toán ở src/shared/ghim.ts.
-import { GHIM_DOMAIN, GHIM_RULE_BASE, GHIM_RULE_MAX, alive, applySetCookie, buildRules, fromChrome, inGhimDomain, isLoginRedirect, keepTabs, parseSetCookie, type GhimTt, type JarCookie } from '../shared/ghim';
+import { GHIM_DOMAIN, GHIM_RULE_BASE, GHIM_RULE_MAX, alive, applySetCookie, buildRules, fromChrome, inGhimDomain, isLoginRedirect, keepTabs, moTuTrang, nhanCookie, parseSetCookie, type GhimTt, type JarCookie } from '../shared/ghim';
+import { dangTat, guiLucCua, kheLuat, moLai, tabDo } from './khe-luat';
 
 const VBDLIS = /^https:\/\/bgi\.mplis\.gov\.vn\//i;
 const HOME = 'https://bgi.mplis.gov.vn/dc/';
@@ -14,6 +15,7 @@ const NOTE_ID = 'ghim-het';
 
 let tt: GhimTt | null = null;
 let jar: JarCookie[] = [];
+const khe = kheLuat();
 let ready: Promise<void> | null = null;
 function load(): Promise<void> {
   if (!ready)
@@ -152,12 +154,29 @@ function restore(fresh: boolean) {
   return queue(async () => {
     await load();
     if (!tt) return;
+    const coLuat = (await chrome.declarativeNetRequest.getSessionRules()).some((r) => r.id >= GHIM_RULE_BASE && r.id <= GHIM_RULE_MAX);
     const urls = new Map<number, string>();
     for (const t of await chrome.tabs.query({})) if (t.id != null) urls.set(t.id, t.url || t.pendingUrl || '');
-    tt = keepTabs(tt, urls, fresh);
+    const doTabs = await tabDo();
+    const giu = new Map(urls);
+    for (const [id, u] of Object.entries(doTabs)) if (giu.has(Number(id))) giu.set(Number(id), u); // tab để trống lúc tiện ích tự tải lại
+    tt = keepTabs(tt, giu, fresh);
     await save();
     await applyRules();
+    // luật vừa mất (tiện ích tải lại) → khoảng hở: không tin Set-Cookie của yêu cầu gửi trước lúc này, mở lại / tải lại trang tab đã ghim
+    if (!coLuat && tt.tabs.length) {
+      khe.datLai();
+      if (tt.tabId != null) await moLai([tt.tabId], urls, doTabs);
+    }
   });
+}
+
+/** đặt lại luật từ kho đã lưu như lúc bộ chạy nền khởi động (demo nhiều tab mô phỏng tiện ích tự tải lại) */
+export const datLaiGhim = (): Promise<void> => restore(false);
+/** tab chính đã ghim (để trống trước khi tiện ích tự tải lại) */
+export async function tabGhimChinh(): Promise<number | null> {
+  await load();
+  return tt ? tt.tabId : null;
 }
 
 /** gọi một lần lúc bộ chạy nền khởi động (đăng ký nghe sự kiện); xong khi luật của tab đã ghim đã đặt lại (nạp máy điền sau đó) */
@@ -175,25 +194,27 @@ export function initGhim(): Promise<void> {
     });
   });
   // tab do tab đã ghim mở ra (cửa sổ in, tải tệp…) dùng chung kho. Luật tới sau yêu cầu đầu tiên của tab mới một nhịp.
+  // Tab người dùng tự mở (Cmd+T…) lúc đang đứng ở tab đã ghim cũng mang opener → bỏ qua (moTuTrang).
   chrome.tabs.onCreated.addListener((tab) => {
-    if (tab.id == null || tab.openerTabId == null) return;
+    if (dangTat() || tab.id == null || tab.openerTabId == null || !moTuTrang(tab)) return;
     const id = tab.id;
     const opener = tab.openerTabId;
     void queue(async () => {
       await load();
       if (!tt || !tt.tabs.includes(opener) || tt.tabs.includes(id)) return;
       tt = { ...tt, tabs: [...tt.tabs, id] };
+      await applyRules(); // luật trước: yêu cầu đầu của tab mới đang tới
       await save();
-      await applyRules();
     });
   });
   // máy chủ đổi cookie (luật đã bỏ Set-Cookie khỏi kho chung) → ghi vào kho của tab, đặt lại luật
   chrome.webRequest.onHeadersReceived.addListener(
     (d) => {
-      if (d.tabId < 0) return;
+      if (dangTat() || d.tabId < 0) return;
+      const gui = guiLucCua(d.requestId);
       void queue(async () => {
         await load();
-        if (!tt || !tt.tabs.includes(d.tabId)) return;
+        if (!tt || !tt.tabs.includes(d.tabId) || !khe.tin(gui)) return;
         let changed = false;
         let location = '';
         for (const h of d.responseHeaders || []) {
@@ -202,7 +223,7 @@ export function initGhim(): Promise<void> {
           if (name !== 'set-cookie' || !h.value) continue;
           for (const line of h.value.split('\n')) {
             const c = parseSetCookie(line, d.url, Date.now());
-            if (!c || !inGhimDomain(c.domain)) continue;
+            if (!c || !inGhimDomain(c.domain) || !nhanCookie(jar, c, d.type === 'main_frame', Date.now())) continue;
             jar = applySetCookie(jar, c);
             changed = true;
           }
@@ -217,8 +238,8 @@ export function initGhim(): Promise<void> {
           chrome.notifications.create(NOTE_ID, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'), title: 'auto-vbdlis', message: 'Tab ghim hết phiên', priority: 2 });
         if (!het && tt.het) chrome.notifications.clear(NOTE_ID);
         tt = { ...tt, het, doi: tt.doi + (changed ? 1 : 0) };
+        if (changed) await applyRules(); // luật trước, lưu sau: yêu cầu kế của trang mang ngay cookie mới
         await save();
-        if (changed) await applyRules();
       });
     },
     { urls: [`*://*.${GHIM_DOMAIN}/*`] },
