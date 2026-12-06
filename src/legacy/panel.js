@@ -107,6 +107,7 @@
   const kOpts = () => (INCOG ? 'tbOptsAn' : 'tbOpts');
   const kAuto = () => (INCOG ? 'tbAutoTabAn' : 'tbAutoTab');
   const kOptsOther = () => (INCOG ? 'tbOpts' : 'tbOptsAn');
+  const kMore = () => (INCOG ? 'tbAutoMoreAn' : 'tbAutoMore'); // nhiều tab (06/12): các tab Tự động phụ của cửa sổ này
   // (1.0.3) tài khoản (Chuyên viên, Lãnh đạo, Người nhận bước 4) dùng chung hai cửa sổ: ô bên này đang trống thì lấy tài khoản cửa sổ kia
   // (04/12: ẩn danh chép tùy chọn thường lúc còn trống → lãnh đạo ⛔ “chưa có tài khoản nhận bước 4”). prev = tùy chọn cũ của cửa sổ kia:
   // chỉ lấy ô cửa sổ kia vừa đổi – ô bạn cố ý xóa ở bên này không bị điền lại mỗi lần bên kia đổi một tùy chọn khác
@@ -187,6 +188,7 @@
       .catch(() => {});
   };
   const saveUi = () => {
+    ptrSave();
     safeSet({ tbCur: S.cur, tbRecv: S.recv, tbCurBy: S.curBy || '', tbTab: S.tab });
     saveDone();
   };
@@ -2090,13 +2092,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     for (let j = 1; j <= S.data.length; j++) {
       if (noWrap && k0 + j >= S.data.length) break; // Tự động hết: không quay lại các TB phía trước
       const x = S.data[(k0 + j) % S.data.length];
-      if (x && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && x !== r0 && !(AUTO() && S.autoHold.has(String(x.tb)))) return x;
+      if (x && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && x !== r0 && !(AUTO() && S.autoHold.has(String(x.tb))) && !leasedOther(x.tb)) return x;
     }
     // (06/12) Tự động hết không quay lại TB phía trước con trỏ – trừ TB bạn đã bỏ tạm hoãn (S.redo): hết TB phía sau thì tiếp nhận các TB đó
     if (noWrap)
       for (const id of S.redo || []) {
         const x = S.data.find((y) => String(y.tb) === String(id));
-        if (x && x !== r0 && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && !(AUTO() && S.autoHold.has(String(x.tb)))) return x;
+        if (x && x !== r0 && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && !(AUTO() && S.autoHold.has(String(x.tb))) && !leasedOther(x.tb)) return x;
       }
     return null;
   }
@@ -2504,7 +2506,73 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // Kết ISO: chuỗi tự động chỉ làm khi bạn bật “Tự Kết ISO” (S.opts.tuISO, mặc định tắt – bạn yêu cầu 23/11).
   // chỉ ở ĐÚNG tab bạn bật (tbAutoTab) – tab VBDLIS khác coi như tắt (không tự chạy, không tự bấm).
   // S.tabId: undefined = đang hỏi tiện ích (chưa tự chạy), null = không biết tab (trang thử nghiệm) → coi là đúng tab
-  const AUTO = () => S.opts.tuDong === true && S.tabId !== undefined && (S.tabId === null || String(S.autoTab) === String(S.tabId));
+  const AUTO = () =>
+    S.opts.tuDong === true && S.tabId !== undefined && (S.tabId === null || String(S.autoTab) === String(S.tabId) || (S.autoMore || []).some((t) => String(t) === String(S.tabId)));
+  // ---------- nhiều tab chạy Tự động cùng lúc (06/12) ----------
+  // Tab chính (tbAutoTab) + các tab phụ (tbAutoMore, bộ chạy nền mở theo “Số tab chạy” ở Cài đặt) cùng làm một đợt. Mỗi TB chỉ một tab làm:
+  // tab xin bộ chạy nền GIỮ CHỖ TB trước khi làm (bộ chạy nền một luồng → hai tab không cùng được một TB), báo lại mỗi 10 giây; hết báo
+  // 2 phút / tab đóng thì nhả. Bản chép các chỗ giữ (S.lease) để lúc CHỌN TB bỏ qua TB tab khác đang giữ. Con trỏ TB của từng tab giữ riêng
+  // ở sessionStorage của tab (PTR_KEY) – khóa chung tbCur / tbRecv là của tab ghi sau cùng.
+  const LEASE_MS = 120000;
+  const PTR_KEY = 'vbdlis-ln-dien-nhanh-ptr';
+  const multiOn = () => (S.autoMore || []).length > 0 && S.tabId != null;
+  const leasedOther = (id) => {
+    if (!multiOn()) return false;
+    const e = (S.lease || {})[String(id)];
+    return !!e && String(e.tab) !== String(S.tabId) && Date.now() - (e.at || 0) < LEASE_MS;
+  };
+  // các TB tab này đang làm: con trỏ tiếp nhận, hồ sơ mở từ danh sách, TB vừa xin
+  const leaseIds = (more) => [...new Set([S.recv, chainTbId(), S.leaseCur, more].filter((x) => x != null && x !== '').map(String))];
+  // việc còn lại quy ra TB (bộ chạy nền tính số tab cho “Số tab chạy: Tự động”): TB ○ tính 1, TB ◐ chờ tính 1/3
+  const viecCon = () => {
+    let a = 0;
+    let b = 0;
+    for (const x of S.data) {
+      const st = showStage(x);
+      if (st === 'chua') a++;
+      else if (st === 'tn') b++;
+    }
+    return a + Math.ceil(b / 3);
+  };
+  async function leaseSend(more) {
+    let r = null;
+    try {
+      r = await send({ type: 'vbdlis-ln-lease', ids: leaseIds(more), cv: !isLd(), viec: viecCon() });
+    } catch (e) {}
+    if (!r || !r.ok) return null;
+    S.leaseAt = Date.now();
+    S.leaseMine = new Set((r.giu || []).map(String));
+    // TB bị từ chối: ghi ngay vào bản chép (bản từ storage tới sau một nhịp) để lần chọn kế bỏ qua
+    (r.no || []).forEach((id) => {
+      const e = (S.lease || {})[String(id)];
+      if (!e || String(e.tab) === String(S.tabId)) S.lease = { ...(S.lease || {}), [String(id)]: { tab: -1, at: Date.now() } };
+    });
+    return r;
+  }
+  // xin giữ TB trước khi làm: true = tab này được làm. Không hỏi được bộ chạy nền → không làm (tránh hai tab cùng tiếp nhận một TB)
+  async function leaseOk(id) {
+    id = String(id);
+    if (!multiOn()) {
+      S.leaseCur = id; // một tab: chỉ ghi nhớ để lần báo sau giữ luôn TB này (tab thứ hai vừa mở không lấy trùng)
+      return true;
+    }
+    if (S.leaseMine && S.leaseMine.has(id) && Date.now() - (S.leaseAt || 0) < 15000) return true;
+    const r = await leaseSend(id);
+    if (!r || !(r.giu || []).map(String).includes(id)) return false;
+    S.leaseCur = id;
+    return true;
+  }
+  const ptrSave = () => {
+    try {
+      if (AUTO()) sessionStorage.setItem(PTR_KEY, JSON.stringify({ cur: S.cur, recv: S.recv, at: Date.now() }));
+    } catch (e) {}
+  };
+  setInterval(() => {
+    if (!AUTO() || isLd()) return; // một tab cũng báo: bộ chạy nền theo số việc mà mở thêm tab
+    ptrSave();
+    void leaseSend();
+  }, 10000);
+  window.addEventListener('pagehide', ptrSave);
   // 🤖 bật thì coi như bật cả 3 ô “Nhập chủ / Lưu kho hồ sơ quét / Quy trình xử lý tự động” (không sửa lựa chọn của bạn – tắt 🤖 là về như cũ)
   const optOn = (k) => AUTO() || S.opts[k] !== false;
   // bạn bật “Tự Kết ISO” (23/11) và 🤖 đang bật ở tab này → 🤖 tự Kết ISO khi Quy trình chỉ còn thiếu Kết ISO
@@ -5334,6 +5402,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           x = ps[0];
         }
         if (bulkOn() && !bulkCovered(x)) return bulkOrWait(manual); // ⚡ lượt mới / TB chưa được soát hàng loạt xét → soát cả danh sách
+        // nhiều tab: xin giữ TB trước khi tìm – tab khác đang làm thì bỏ, lần tìm sau lấy TB khác
+        if (!manual && !(await leaseOk(x.tb))) {
+          step(`TB ${x.tb}`).skip('tab khác đang làm');
+          tailNeed = '-';
+          return;
+        }
         cur = step(`Tìm số biên nhận ${x.soBienNhan} (TB ${x.tb})`);
         viewTb(x); // (25/11) TB ở trên chạy theo TB đang tìm
         const r = await searchList(x, alive);
@@ -5680,7 +5754,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           const c0 = i0 >= 0 ? S.data[i0] : null;
           // TB đang chọn (con trỏ tiếp nhận) còn “Chưa làm” → làm TB đó; không thì TB chưa làm phía sau
           const nx =
-            S.opts.tuSangTB === false ? null : c0 && stageOf(c0) === 'chua' && !(S.stage[String(c0.tb)] || {}).tnClick ? c0 : nextTodo(true, i0);
+            S.opts.tuSangTB === false ? null : c0 && stageOf(c0) === 'chua' && !(S.stage[String(c0.tb)] || {}).tnClick && !leasedOther(c0.tb) ? c0 : nextTodo(true, i0);
           if (nx) {
             stage3 = false; // chuyển TB đang chọn sang TB chưa tiếp nhận (có chủ ý)
             setPtr(nx.tb);
@@ -5852,7 +5926,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const i0 = Math.max(iCur, S.data.indexOf(tb));
       // TB đang chọn lúc bắt đầu (con trỏ tiếp nhận) còn “Chưa làm”, chưa bấm Lưu hồ sơ → vẫn là TB tiếp theo (không nhảy qua TB đó)
       const c0 = iCur >= 0 ? S.data[iCur] : null;
-      const nx = noRecv ? null : c0 && c0 !== tb && stageOf(c0) === 'chua' && !(S.stage[String(c0.tb)] || {}).tnClick ? c0 : nextTodo(true, i0);
+      const nx = noRecv ? null : c0 && c0 !== tb && stageOf(c0) === 'chua' && !(S.stage[String(c0.tb)] || {}).tnClick && !leasedOther(c0.tb) ? c0 : nextTodo(true, i0);
       if (!nx) {
         // hết TB chưa tiếp nhận → còn TB “Đã tiếp nhận” chưa xong → “Xử lý công việc” (thanh trái) → Danh sách hồ sơ thụ lý: tìm từng hồ sơ
         const ps = sweepList();
@@ -7636,10 +7710,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   try {
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area !== 'local') return;
-      if (ch[kOpts()] || ch[kAuto()]) {
+      if (ch.tbLease) S.lease = ch.tbLease.newValue || {};
+      if (ch[kOpts()] || ch[kAuto()] || ch[kMore()]) {
         const wasAuto = AUTO();
         if (ch[kOpts()]) S.opts = { ...(ch[kOpts()].newValue || {}) };
         if (ch[kAuto()]) S.autoTab = ch[kAuto()].newValue;
+        if (ch[kMore()]) S.autoMore = Array.isArray(ch[kMore()].newValue) ? ch[kMore()].newValue : [];
         if (wasAuto && !AUTO() && S.running) S.stopReq = true; // Tự động hết vừa tắt / chuyển sang tab khác → dừng lượt đang chạy
         // vẽ lại cả bảng (ô tùy chọn đổi ở tab khác) – trừ khi bạn đang gõ trong bảng điền
         const a = root.activeElement;
@@ -8477,7 +8553,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       audioReady();
       setStatus('🤖 Tự động hết: BẬT – tiện ích tự chạy màn hình đang mở.');
       // nhận tab này là tab chạy TRƯỚC khi ghi tuDong – tab chạy cũ không tưởng mình vẫn là tab chạy dù chỉ chốc lát
-      send({ type: 'vbdlis-ln-claim' })
+      send({ type: 'vbdlis-ln-claim', cv: !isLd(), viec: viecCon() })
         .then((r) => {
           if (r && r.ok && r.tabId != null) S.autoTab = r.tabId;
         })
@@ -12320,7 +12396,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   }
   // TB chưa tiếp nhận tiếp theo cho 🤖: TB đang chọn (con trỏ tiếp nhận) nếu còn “Chưa làm”, chưa bấm Lưu hồ sơ; không thì TB chưa làm phía sau
   function recvNext() {
-    const ok = (x) => !!x && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && !S.autoHold.has(String(x.tb));
+    const ok = (x) => !!x && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick && !S.autoHold.has(String(x.tb)) && !leasedOther(x.tb);
     const c = recvTB(); // (25/11) con trỏ tiếp nhận – không phải TB đang hiện (TB ở trên chạy theo 🤖)
     if (ok(c)) return c;
     for (let j = S.data.indexOf(c) + 1; j < S.data.length; j++) if (ok(S.data[j])) return S.data[j];
@@ -12406,7 +12482,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     const ok = (x) => {
       const id = String(x.tb);
       const st = S.stage[id] || {};
-      if (!x.soBienNhan || st.hoan || st.tra || S.autoHold.has(id)) return false;
+      if (!x.soBienNhan || st.hoan || st.tra || S.autoHold.has(id) || leasedOther(id)) return false;
       if (showStage(x) !== 'tn') return false;
       const sn = seen[id];
       return !(sn && typeof sn === 'object' && sn.snap === stageSnap(id) && Date.now() - (sn.at || 0) < (sn.wait ? SWEEP_WAIT_MS : SWEEP_AGAIN_MS));
@@ -14611,7 +14687,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       // TB bạn vừa bỏ tạm hoãn (chặng trước lãnh đạo) → tìm làm lại TB đó trước (bạn yêu cầu 24/11: không đứng chờ bạn bấm ▶)
       const rd = (S.redo || [])
         .map((id) => S.data.find((y) => String(y.tb) === id))
-        .find((x) => x && needsList(x) && !S.autoHold.has(String(x.tb)) && ((S.redoN || {})[String(x.tb)] || 0) < 3);
+        .find((x) => x && needsList(x) && !S.autoHold.has(String(x.tb)) && !leasedOther(x.tb) && ((S.redoN || {})[String(x.tb)] || 0) < 3);
       if (rd && Date.now() >= (S.sweepNext || 0)) return `golist:${rd.tb}`;
       if (roundNext(ps)) return swSig();
       // tìm hết TB ◐ → kiểm các TB ✓ Xong chưa kiểm (bạn yêu cầu 24/11), xong mới sang tiếp nhận / lượt mới. Thanh lọc đang ở mục khác “Tất cả” → bỏ
@@ -14700,7 +14776,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
       return '';
     }
-    if (tb && stageOf(tb) !== 'chua') {
+    if (tb && (stageOf(tb) !== 'chua' || (AUTO() && leasedOther(tb.tb)))) {
       const nx = nextTodo(true);
       // hết TB chưa tiếp nhận → còn TB “Đã tiếp nhận” chưa xong thì tự sang Xử lý công việc tìm tiếp (bạn không phải bấm ▶).
       // Không rời màn hình khi bạn đã gõ (người nộp, giấy tờ, điện thoại…) hoặc vừa thao tác (20 giây; vừa bật 🤖 thì đi ngay)
@@ -14782,6 +14858,14 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             );
           }
           await autoResume(sig);
+          return;
+        }
+      }
+      // nhiều tab: màn hình này là việc của một TB → xin giữ TB đó; tab khác đang làm → không đụng (lần xét sau chọn TB khác)
+      {
+        const ltb = htb || (/^(?:recv|golist):(\d+)/.exec(sig) || [])[1] || '';
+        if (ltb && !(await leaseOk(ltb))) {
+          S.autoPend = '';
           return;
         }
       }
@@ -15231,7 +15315,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         INCOG = !!(w0 && w0.incognito);
       } catch (e) {}
     }
-    const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList', kOpts(), kAuto(), kOptsOther()]);
+    const r = await store.get(['tbData', 'tbDone', 'tbCur', 'tbRecv', 'tbCurBy', 'tbTab', 'tbOpts', 'tbBox', 'tbStage', 'tbTpl', 'tbAutoTab', 'tbRecvUrl', 'tbListUrl', 'tbGoList', 'tbLease', kOpts(), kAuto(), kMore(), kOptsOther()]);
     // mẫu tab Trường: nhận ngay (trước các bước chờ – thay đổi từ tab khác đến sau đó không bị bản cũ đè); chuyển sang khóa bản 1.20
     S.tpl = r.tbTpl && typeof r.tbTpl === 'object' ? { ...r.tbTpl } : {};
     if (tplMigrateAll(S.tpl)) safeSet({ tbTpl: S.tpl });
@@ -15242,6 +15326,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     } else S.opts = r[kOpts()] || {};
     if (accFill(r[kOptsOther()])) safeSet({ [kOpts()]: S.opts }); // (1.0.3) tài khoản còn trống → lấy của cửa sổ kia
     S.autoTab = r[kAuto()] == null ? null : r[kAuto()];
+    S.autoMore = Array.isArray(r[kMore()]) ? r[kMore()] : [];
+    S.lease = r.tbLease || {};
     S.recvUrl = r.tbRecvUrl || '';
     S.listUrl = r.tbListUrl || '';
     // TB vừa bấm ▶ “Đã tiếp nhận” → trang chuyển sang danh sách: 🤖 chưa tìm TB khác trước khi kịp xét tìm tiếp TB đó
@@ -15278,6 +15364,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     S.cur = r.tbCur;
     // (25/11) con trỏ tiếp nhận – bản cũ chưa có: lấy TB đang chọn
     S.recv = r.tbRecv != null ? String(r.tbRecv) : r.tbCur != null ? String(r.tbCur) : null;
+    // nhiều tab: tab đang chạy Tự động dùng con trỏ riêng của nó (trang vừa tải lại) – khóa chung là của tab ghi sau cùng
+    if (multiOn() && AUTO()) {
+      try {
+        const pp = JSON.parse(sessionStorage.getItem(PTR_KEY) || 'null');
+        if (pp && pp.recv != null && Date.now() - (pp.at || 0) < 6 * 60 * 60 * 1000) {
+          S.cur = pp.cur != null ? pp.cur : pp.recv;
+          S.recv = String(pp.recv);
+        }
+      } catch (e) {}
+    }
     S.curBy = r.tbCurBy === 'auto' && String(S.cur) !== String(S.recv) ? 'auto' : '';
     // tạm giữ của tab này (trang vừa tải lại). Đang chờ bạn bấm Thực thi / Thực hiện (Chạy thử): không biết bạn đã bấm chưa →
     // ghi “đang chuyển (chưa rõ)” để bước sau kiểm lại trên Quy trình, KHÔNG tự bấm lại; dừng trước Lưu thông tin đăng ký → giữ như dừng lỗi

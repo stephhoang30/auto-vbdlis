@@ -38,6 +38,7 @@ import { ldInFilter, ldMatch, ldView } from '../shared/ld';
 import { panelIncog } from '../shared/window';
 import type { GhimTt } from '../shared/ghim';
 import { liveBan, type CapNhat } from '../shared/cap-nhat';
+import { K_SOTAB, maxTabChay, type SoTab } from '../shared/lease';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
@@ -77,6 +78,7 @@ const S = {
   ghim: null as GhimTt | null, // tab đang mang kho cookie riêng (ghim tài khoản vào tab)
   capNhat: null as CapNhat | null, // (06/12) bản tiện ích mới đã build, chưa nạp
   tuCapNhat: true, // tự cập nhật khi máy rảnh
+  soTab: 1 as SoTab, // số tab chạy Tự động cùng lúc ('auto' = theo số TB còn lại)
   activeTab: -1,
   pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
   pinCur: null as string | null,
@@ -592,10 +594,16 @@ function caidatHtml(): string {
     `<div class="set${items.length > 3 ? ' wide' : ''}"><span class="lb">${label}</span><span class="seg">${items.map(([v, t]) => `<button data-a="seg" data-k="${k}" data-v="${v}" class="${cur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
   const row = (a: string, label: string, val = '') => `<button class="set" data-a="${a}"><span class="lb">${label}</span>${val ? `<span class="val">${esc(val)}</span>` : ''}<span class="chev">${ic('right')}</span></button>`;
 
+  // (06/12) số tab VBDLIS chạy Tự động cùng lúc: Tự động = theo số TB còn lại, không quá mức máy chịu được
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const tabMax = maxTabChay(nav.deviceMemory, nav.hardwareConcurrency);
+  const soCur = S.soTab === 'auto' ? 'auto' : String(Math.min(tabMax, Math.max(1, Number(S.soTab) || 1)));
+  const soItems: [string, string][] = [['auto', 'Tự động'], ...Array.from({ length: tabMax }, (_, i): [string, string] => [String(i + 1), String(i + 1)])];
+  const soTabRow = tabMax < 2 ? '' : `<div class="set${soItems.length > 3 ? ' wide' : ''}"><span class="lb">Số tab chạy</span><span class="seg">${soItems.map(([v, t]) => `<button data-a="soTab" data-v="${v}" class="${soCur === v ? 'on' : ''}">${t}</button>`).join('')}</span></div>`;
   const acc = `<section class="grp"><h3>Tài khoản nhận</h3><div class="card rows">${text('ctCV', 'Chuyên viên')}${text('ctLD', 'Lãnh đạo')}${isLd() ? text('ctB4', 'Bước 4', String(o.ctCV || '')) : ''}</div></section>`;
   const auto = isLd()
     ? `<section class="grp"><h3>Tự động</h3><div class="card rows">${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`
-    : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
+    : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${soTabRow}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuISO', 'Tự Kết ISO', false)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
   const data = `<section class="grp"><h3>Dữ liệu</h3><div class="card rows">${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div></section>`;
   const about = `<div class="card rows"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div>${row('capNhat', 'Cập nhật', S.capNhat ? 'Bản mới' : '')}<button class="set" data-a="tuCapNhat" role="switch" aria-checked="${S.tuCapNhat}"><span class="lb">Tự cập nhật</span><span class="sw${S.tuCapNhat ? ' on' : ''}"><i></i></span></button></div>`;
   const g = S.ghim;
@@ -1099,6 +1107,12 @@ async function onAct(a: string, el: HTMLElement) {
       else await now();
       break;
     }
+    case 'soTab': {
+      const v = String(el.dataset.v || '1');
+      S.soTab = v === 'auto' ? 'auto' : Math.max(1, Number(v) || 1);
+      await chrome.storage.local.set({ [K_SOTAB]: S.soTab });
+      break;
+    }
     case 'tuCapNhat':
       S.tuCapNhat = !S.tuCapNhat;
       await chrome.storage.local.set({ tuCapNhat: S.tuCapNhat });
@@ -1150,6 +1164,10 @@ async function load() {
   S.ghim = (ses.ghimTt as GhimTt) || null;
   S.capNhat = (ses.capNhat as CapNhat) || null;
   S.tuCapNhat = (await chrome.storage.local.get('tuCapNhat')).tuCapNhat !== false;
+  {
+    const so = (await chrome.storage.local.get(K_SOTAB))[K_SOTAB];
+    S.soTab = so === 'auto' ? 'auto' : Math.max(1, Number(so) || 1);
+  }
   // bảng bên đang mở: hỏi bản mới mỗi 30 giây (bộ chạy nền tự tải lại khi máy rảnh nếu bật Tự cập nhật)
   const hoiCn = () => chrome.runtime.sendMessage({ type: 'vdn-capnhat', act: 'check' }).catch(() => {});
   void hoiCn();

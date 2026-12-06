@@ -101,7 +101,7 @@ function loadNextTodo(S: any, recv: string) {
     const s = tb && S.stage[String(tb.tb)];
     return s && s.xong ? 'xong' : s && s.hoan ? 'hoan' : s && (s.tn || s.don) ? 'tn' : 'chua';
   };
-  return new Function('S', 'recvTB', 'stageOf', 'AUTO', body)(S, () => S.data.find((x: any) => x.tb === recv), stageOf, () => true);
+  return new Function('S', 'recvTB', 'stageOf', 'AUTO', 'leasedOther', body)(S, () => S.data.find((x: any) => x.tb === recv), stageOf, () => true, (id: any) => (S.other || []).includes(String(id)));
 }
 
 describe('bỏ tạm hoãn không sót TB', () => {
@@ -117,6 +117,10 @@ describe('bỏ tạm hoãn không sót TB', () => {
   it('TB bỏ hoãn đang bị 🤖 giữ chờ thì chưa lấy', () => {
     const S = { data, stage: { '1204': { xong: 1 }, '1246': { tn: 1 }, '1252': { tn: 1 }, '1253': { tn: 1 } }, autoHold: new Map([['1205', {}]]), redo: ['1205'] };
     expect(loadNextTodo(S, '1253')(true)).toBeNull();
+  });
+  it('nhiều tab: TB tab khác đang giữ thì bỏ qua, lấy TB sau', () => {
+    const S = { data, stage: { '1204': { xong: 1 } }, autoHold: new Map(), redo: [], other: ['1205', '1246'] };
+    expect(loadNextTodo(S, '1204')(true)).toEqual({ tb: '1252' });
   });
   it('cửa sổ Thêm hiện chậm: cả bước đơn lẫn bước tiếp nhận chờ tới 75 giây, hộp trống thì bấm Thêm lại', () => {
     expect(panel).toMatch(/const waitLateWin = async \(isWin, reopen\) => \{[\s\S]{0,200}k < 75/);

@@ -4,10 +4,11 @@
 // - Bấm biểu tượng tiện ích → mở bảng bên.
 // Phần định tuyến `vbdlis-ln-*` giữ đúng hành vi của background.js bản 1.0.3.
 
-import { boGhim, ghim, initGhim, isGhim, moLaiGhim } from './ghim';
+import { boGhim, ghim, ghimTheo, initGhim, isGhim, moLaiGhim } from './ghim';
 import { noiTabDangMo } from './noi-tab';
-import { capNhatMoi, nenTaiLai, type CapNhat } from '../shared/cap-nhat';
+import { capNhatMoi, liveBan, nenTaiLai, type CapNhat } from '../shared/cap-nhat';
 import type { Live } from '../shared/protocol';
+import { K_LEASE, K_SOTAB, applyLease, claimMore, dropTab, maxTabChay, tabMuon, type LeaseMap } from '../shared/lease';
 
 declare function importScripts(...urls: string[]): void;
 declare const vbdlisPageSetter: (...a: any[]) => any;
@@ -78,7 +79,112 @@ async function checkCapNhat(force = false): Promise<CapNhat | null> {
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(liveKey(tabId)).catch(() => {});
   capNotify(tabId, false);
+  void boTabChay(tabId); // nhiều tab: tab đóng thì thôi là tab Tự động phụ, nhả các TB nó giữ
 });
+
+// ----- nhiều tab chạy Tự động cùng lúc (06/12, xem src/shared/lease.ts) -----
+// tbAutoTab(An) = tab chính (tab bạn bật Tự động); tbAutoMore(An) = các tab phụ bộ chạy nền mở theo “Số tab chạy”. Mọi lần đổi chạy lần lượt.
+const K_MORE = (an: boolean) => (an ? 'tbAutoMoreAn' : 'tbAutoMore');
+let chayQ: Promise<unknown> = Promise.resolve();
+function lanLuot<T>(f: () => Promise<T>): Promise<T> {
+  const p = chayQ.then(f, f);
+  chayQ = p.then(
+    () => {},
+    () => {}
+  );
+  return p;
+}
+function giuCho(tabId: number, ids: string[]) {
+  return lanLuot(async () => {
+    const cur = ((await chrome.storage.local.get(K_LEASE))[K_LEASE] as LeaseMap) || {};
+    const r = applyLease(cur, tabId, ids, Date.now(), () => true); // tab đóng đã bỏ ở onRemoved; tab treo thì hết hạn
+    await chrome.storage.local.set({ [K_LEASE]: r.map });
+    return { ok: true, giu: r.ok, no: r.no };
+  });
+}
+function boTabChay(tabId: number) {
+  return lanLuot(async () => {
+    const st = await chrome.storage.local.get([K_LEASE, K_MORE(false), K_MORE(true)]);
+    const set: Record<string, unknown> = {};
+    const lm = (st[K_LEASE] as LeaseMap) || {};
+    if (Object.values(lm).some((e) => e.tab === tabId)) set[K_LEASE] = dropTab(lm, tabId);
+    for (const an of [false, true]) {
+      const m = (st[K_MORE(an)] as number[]) || [];
+      if (m.includes(tabId)) set[K_MORE(an)] = m.filter((x) => x !== tabId);
+    }
+    if (Object.keys(set).length) await chrome.storage.local.set(set);
+  });
+}
+// mở thêm một tab chạy: cửa sổ riêng (tab nằm sau tab khác bị Chrome hãm đồng hồ, chạy rất chậm), lệch dần để không che hẳn nhau;
+// cùng tài khoản với tab chính (tab chính đã ghim → dùng chung kho cookie của nó)
+async function themTabChay(main: chrome.tabs.Tab, an: boolean, n: number) {
+  if (main.id == null) return;
+  const st = await chrome.storage.local.get('tbListUrl');
+  const url = VBDLIS.test(String(st.tbListUrl || '')) ? String(st.tbListUrl) : VBDLIS.test(main.url || '') ? String(main.url) : '';
+  if (!url) return;
+  const mw = await chrome.windows.get(main.windowId);
+  const d = 48 * (n + 1);
+  const w = await chrome.windows.create({
+    url: 'about:blank',
+    focused: false,
+    incognito: !!mw.incognito,
+    ...(mw.left != null && mw.top != null && mw.width && mw.height ? { left: mw.left + d, top: mw.top + d, width: mw.width, height: mw.height } : {})
+  });
+  const id = w && w.tabs && w.tabs[0] ? w.tabs[0].id : undefined;
+  if (id == null) return;
+  await ghimTheo(main.id, id);
+  await lanLuot(async () => {
+    const m = ((await chrome.storage.local.get(K_MORE(an)))[K_MORE(an)] as number[]) || [];
+    if (!m.includes(id)) await chrome.storage.local.set({ [K_MORE(an)]: [...m, id] });
+  });
+  await chrome.tabs.update(id, { url });
+}
+// bớt một tab chạy: thôi là tab Tự động (máy điền dừng lượt đang chạy), rảnh thì đóng
+async function botTabChay(id: number, an: boolean) {
+  await lanLuot(async () => {
+    const m = ((await chrome.storage.local.get(K_MORE(an)))[K_MORE(an)] as number[]) || [];
+    await chrome.storage.local.set({ [K_MORE(an)]: m.filter((x) => x !== id) });
+  });
+  let lan = 0;
+  const thu = async () => {
+    const live = (await chrome.storage.session.get(liveKey(id)))[liveKey(id)] as Live | undefined;
+    if (!liveBan(live) || ++lan >= 20) return void chrome.tabs.remove(id).catch(() => {});
+    setTimeout(() => void thu(), 3000);
+  };
+  setTimeout(() => void thu(), 3000);
+}
+// giữ số tab chạy đúng “Số tab chạy” (Cài đặt): tab chính báo số việc còn lại mỗi 10 giây; mỗi lần chỉ thêm / bớt MỘT tab, cách nhau ≥ 20 giây
+// (các tab không tải dồn một lúc)
+let dbAt = 0;
+let dbBusy = false;
+async function dongBoTab(main: number, viec: number | null) {
+  if (dbBusy || Date.now() - dbAt < 20000) return;
+  dbBusy = true;
+  try {
+    const t = await chrome.tabs.get(main).catch(() => null);
+    if (!t || t.id == null) return;
+    const an = !!t.incognito || (await isGhim(main));
+    const kMain = an ? 'tbAutoTabAn' : 'tbAutoTab';
+    const st = await chrome.storage.local.get([K_SOTAB, K_MORE(an), kMain]);
+    if (Number(st[kMain]) !== main) return; // chỉ tab chính quyết số tab
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const want = tabMuon(st[K_SOTAB], viec, maxTabChay(nav.deviceMemory, nav.hardwareConcurrency));
+    if (want == null) return;
+    const open = new Set((await chrome.tabs.query({})).map((x) => x.id));
+    const more = ((st[K_MORE(an)] as number[]) || []).filter((x) => open.has(x));
+    if (more.length < want - 1) {
+      dbAt = Date.now();
+      await themTabChay(t, an, more.length);
+    } else if (more.length > want - 1) {
+      dbAt = Date.now();
+      await botTabChay(more[more.length - 1], an);
+    }
+  } catch (e) {
+    // không mở được cửa sổ (vd. ẩn danh chưa cho phép) → thôi, lần báo sau thử lại
+  } finally {
+    dbBusy = false;
+  }
+}
 
 // ----- VBDLIS hiện hộp “Xác thực người dùng”: báo ra ngoài Chrome để người dùng quay lại tự giải -----
 const CAP_ID = 'cap:';
@@ -243,8 +349,16 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
     case 'vbdlis-ln-whoami':
       return { ok: true, tabId, incognito: !!(tab && tab.incognito) || (await isGhim(tabId)) };
     case 'vbdlis-ln-claim': {
-      // bật Tự động ở tab này → chỉ tab này tự chạy (cửa sổ ẩn danh giữ tab riêng)
-      await chrome.storage.local.set({ [(tab && tab.incognito) || (await isGhim(tabId)) ? 'tbAutoTabAn' : 'tbAutoTab']: tabId });
+      // bật Tự động ở tab này → tab này là tab chính (cửa sổ ẩn danh giữ tab riêng). Đang chạy nhiều tab: tab chính cũ thành tab phụ
+      if (tabId == null) return { ok: false };
+      const an = !!(tab && tab.incognito) || (await isGhim(tabId));
+      const kMain = an ? 'tbAutoTabAn' : 'tbAutoTab';
+      await lanLuot(async () => {
+        const st = await chrome.storage.local.get([kMain, K_MORE(an)]);
+        const old = st[kMain] == null ? null : Number(st[kMain]);
+        await chrome.storage.local.set({ [kMain]: tabId, [K_MORE(an)]: claimMore((st[K_MORE(an)] as number[]) || [], old, tabId) });
+      });
+      if (msg.cv) void dongBoTab(tabId, typeof msg.viec === 'number' ? msg.viec : null);
       return { ok: true, tabId };
     }
     case 'vbdlis-ln-beep':
@@ -302,6 +416,13 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
       if (msg.act === 'bo') return boGhim();
       if (msg.act === 'mo') return moLaiGhim();
       return { ok: false, error: 'Lệnh không hợp lệ' };
+    }
+    // ----- nhiều tab: giữ chỗ TB (máy điền báo các TB đang làm) / mở thêm tab chạy (bảng bên) -----
+    case 'vbdlis-ln-lease': {
+      if (tabId == null) return { ok: false };
+      const r = await giuCho(tabId, Array.isArray(msg.ids) ? msg.ids.map(String) : []);
+      if (msg.cv) void dongBoTab(tabId, typeof msg.viec === 'number' ? msg.viec : null);
+      return r;
     }
     // ----- bảng bên: cập nhật tiện ích -----
     case 'vdn-capnhat': {
