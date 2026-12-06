@@ -4,6 +4,8 @@
 // Số tab: “Số tab chạy” ở Cài đặt (tbSoTab2: số – mặc định 1, hoặc 'auto' = theo số TB còn phải làm), không quá mức máy chịu được (maxTabChay).
 // Tệp này chỉ có phần quyết định (không gọi chrome.*) để kiểm thử được.
 
+import { DEMO } from './demo';
+
 export interface Lease {
   tab: number;
   at: number;
@@ -17,7 +19,7 @@ export const K_SOTAB = 'tbSoTab2'; // khóa mới: lựa chọn của bản chun
  * (06/12) bản đầu cho các tab phụ CHUNG phiên với tab chính: thử thật 5 tab → 17 TB tạm hoãn trong 20 phút (máy chủ xếp hàng yêu cầu cùng
  * phiên, các tab giẫm lên nhau). Nay mỗi tab phụ một phiên riêng (src/shared/phu.ts). Cờ này để tắt hẳn khi cần.
  */
-export const NHIEU_TAB_BAT = false; // (06/12 trưa) TẮT: thử thật phiên riêng làm lẫn phiên hai tài khoản (tab chuyên viên hiện dữ liệu của lãnh đạo) – chưa tìm ra chỗ rò cookie
+export const NHIEU_TAB_BAT = DEMO; // bản demo (dev/nhieu-tab-demo) bật; (06/12 trưa) TẮT: thử thật phiên riêng làm lẫn phiên hai tài khoản (tab chuyên viên hiện dữ liệu của lãnh đạo) – chưa tìm ra chỗ rò cookie
 /** phanh (chrome.storage.session): số TB tạm hoãn lúc mở tab chạy thêm đầu tiên; `on` = đã phanh, chỉ chạy một tab tới khi người dùng chọn lại */
 export const K_PHANH = 'phuPhanh';
 export interface Phanh {

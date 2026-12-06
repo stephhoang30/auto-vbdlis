@@ -16,10 +16,11 @@ const args = new Set(process.argv.slice(2));
 const store = args.has('--store');
 const watch = args.has('--watch');
 const preview = args.has('--preview');
+const demo = args.has('--demo'); // bản cho demo nhiều tab (dev/nhieu-tab-demo): thư mục riêng, không đụng bản Chrome đang nạp
 
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.src.json'), 'utf8'));
 const name = `auto-vbdlis-${manifest.version}`;
-const final = join(root, 'dist', name);
+const final = join(root, 'dist', demo ? 'demo-nhieu-tab' : name);
 // Thư mục này thường đang được Chrome nạp và máy điền đang chạy: xoá trống rồi ghi lại thì trong lúc build tiện ích không đọc được tệp
 // (“Could not load file: 'filler.js'”, 05/12). Build một lần → dựng ở thư mục tạm rồi thay từng tệp (đổi tên, không có lúc nào thiếu tệp).
 // --watch ghi thẳng vào thư mục chính như cũ.
@@ -47,7 +48,7 @@ function copyStatic() {
   cpSync(p('icons'), join(out, 'icons'), { recursive: true });
 }
 
-const common = { bundle: true, target: 'chrome116', minify: false, legalComments: 'none', logLevel: 'info', charset: 'utf8' };
+const common = { bundle: true, target: 'chrome116', minify: false, legalComments: 'none', logLevel: 'info', charset: 'utf8', define: demo ? { __AV_DEMO__: 'true' } : {} };
 const entries = [
   { ...common, entryPoints: [p('src/background/sw.ts')], outfile: join(out, 'background.js'), format: 'iife' },
   { ...common, entryPoints: [p('src/sidepanel/main.ts')], outfile: join(out, 'sidepanel/main.js'), format: 'iife' },
