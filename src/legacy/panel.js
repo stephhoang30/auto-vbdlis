@@ -5050,7 +5050,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     // bạn chọn TB rồi bấm ▶ (bạn yêu cầu 22/11): ở Danh sách hồ sơ thụ lý gõ Số biên nhận của TB đó vào ô tìm, bấm 🔍; ra hồ sơ → bấm vào hồ sơ →
     // Xử lý hồ sơ → làm tiếp. KHÔNG thấy (bạn yêu cầu 23/11: “nếu không tìm thấy kết quả thì đổi số biên nhận khác”) → tìm lần lượt các TB
     // “◐ Đã nhập nhưng chưa xong” khác; hết lượt mà chưa thấy hồ sơ nào → 5 giây sau tìm lại từ TB bạn chọn – tối đa 30 phút, “■ Dừng” để thôi
-    const runGoList = async (x0) => {
+    const runGoList = async (x0, mot) => {
       S.listRun = true; // đang tìm ở danh sách (■ Dừng lúc này → tạm dừng tìm)
       stage3 = true;
       if (x0 !== tb) setTb(x0);
@@ -5104,6 +5104,14 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         if (nx) {
           x = nx;
           continue;
+        }
+        if (mot) {
+          // (06/12) 🤖 làm lại TB (danh sách làm lại): tìm một lượt rồi thôi – không đứng chờ (chặn tiếp nhận TB mới); lượt sau 🤖 tìm lại
+          look.skip(`đã tìm ${tried.size} TB, chưa thấy hồ sơ – 🤖 tìm lại sau`);
+          S.sweepNext = Date.now() + LMt(5000, 2500);
+          tailNeed = '-';
+          S.listRun = false;
+          return;
         }
         if (Date.now() - t0 > 30 * 60 * 1000)
           throw new Error(`30 phút vẫn chưa thấy hồ sơ nào trong Danh sách hồ sơ thụ lý (lượt cuối tìm ${tried.size} TB) – bấm “▶ Chạy cả TB” để tìm tiếp`);
@@ -6595,7 +6603,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         S.redoN = { ...(S.redoN || {}), [fromAuto.slice(7)]: ((S.redoN || {})[fromAuto.slice(7)] || 0) + 1 };
         // TB đã xong / tạm hoãn / đang tạm giữ (bạn bấm ■ Dừng…) → thôi
         if (!x || top0 || !onListPage() || !needsList(x) || S.autoHold.has(String(x.tb)) || S.sweepPause) return;
-        await runGoList(x);
+        await runGoList(x, true);
         return;
       }
       // 🤖 hết TB chưa tiếp nhận, còn TB “Đã tiếp nhận” chưa xong → bấm “Xử lý công việc” (thanh trái) → Danh sách hồ sơ thụ lý tìm tiếp
@@ -12663,6 +12671,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // Trả hồ sơ) mà lần tìm này chắc chắn: danh sách VỪA tải lại cho đúng số này, trống hẳn (dòng “Không tìm thấy hồ sơ nào” / “Không có dữ liệu” /
   // “tổng số 0”), ô tìm còn đúng số đó, thanh lọc “Tất cả”, trang không báo lỗi → hồ sơ đã rời danh sách (đã trả) → ✓ Xong ngay (1 lần tìm; ghi
   // “suy ra: không còn trong Danh sách hồ sơ thụ lý”). TB mới chuyển lãnh đạo, chưa thấy trả về → bỏ qua, giữ ◐. Trả { k: '' | 'wait' | 'xong', text }
+  const TN_NGO_CHO_MS = 20 * 60 * 1000;
+  // TB chưa rõ đã lưu, đã tìm 1 lần không thấy: còn phải chờ trước lần tìm thứ 2
+  const tnNgoCho = (s, now) => !!s && !!s.tnNgo && (s.tnNgo.n || 0) >= 1 && !((S.dsThay || 0) > (s.tnNgo.at || 0)) && now - (s.tnNgo.at || 0) < TN_NGO_CHO_MS;
   function traGone(x, r) {
     const id = String(x.tb);
     const s = S.stage[id] || {};
@@ -12673,15 +12684,14 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (s.tnNgo && !(r && r.row)) {
       const why = goneWhy(r);
       if (why) return { k: 'wait', text: `chưa rõ hồ sơ đã lưu chưa (${why}) – lượt sau tìm lại` };
-      // (06/12) phiên hỏng (lẫn tài khoản) thì MỌI lần tìm đều “không có hồ sơ” → chỉ kết luận khi 10 phút gần đây danh sách này có tìm thấy hồ sơ khác
-      if (!(Date.now() - (S.dsThay || 0) < 10 * 60 * 1000)) return { k: 'wait', text: 'chưa thấy hồ sơ, nhưng 10 phút nay danh sách chưa tìm ra hồ sơ nào khác – chưa kết luận' };
       const n = (s.tnNgo.n || 0) + 1;
       if (n < 2) {
         setMark(id, 'tnNgo', { ...s.tnNgo, n, at: Date.now() });
         return { k: 'wait', text: 'chưa thấy hồ sơ (lần 1/2) – 🤖 tìm lại lần nữa cho chắc' };
       }
-      // giữa hai lần tìm phải có một hồ sơ khác hiện ra ở danh sách này (phiên vừa hỏng thì 10 phút đầu vẫn còn “mới thấy hồ sơ”)
-      if (!((S.dsThay || 0) > (s.tnNgo.at || 0))) return { k: 'wait', text: 'chưa thấy hồ sơ (lần 2) – chờ danh sách tìm ra một hồ sơ khác rồi mới kết luận' };
+      // (06/12) phiên hỏng (lẫn tài khoản) thì MỌI lần tìm đều “không có hồ sơ” → lần 2 chỉ kết luận khi sau lần 1 danh sách này đã tìm ra một hồ
+      // sơ khác, hoặc lần 1 đã cách TN_NGO_CHO_MS (hai lần nhìn cách xa nhau)
+      if (tnNgoCho(s, Date.now())) return { k: 'wait', text: 'chưa thấy hồ sơ (lần 2) – chờ danh sách tìm ra một hồ sơ khác (hoặc 20 phút) rồi mới kết luận' };
       const s1 = { ...s };
       ['tn', 'tnBy', 'tnNgo', 'tnClick'].forEach((k) => delete s1[k]);
       S.stage[id] = s1;
@@ -14731,7 +14741,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       // TB bạn vừa bỏ tạm hoãn (chặng trước lãnh đạo) → tìm làm lại TB đó trước (bạn yêu cầu 24/11: không đứng chờ bạn bấm ▶)
       const rd = (S.redo || [])
         .map((id) => S.data.find((y) => String(y.tb) === id))
-        .find((x) => x && needsList(x) && !S.autoHold.has(String(x.tb)) && !leasedOther(x.tb) && ((S.redoN || {})[String(x.tb)] || 0) < 3);
+        .find(
+          (x) =>
+            x && needsList(x) && !S.autoHold.has(String(x.tb)) && !leasedOther(x.tb) && ((S.redoN || {})[String(x.tb)] || 0) < 3 && !tnNgoCho(S.stage[String(x.tb)], Date.now())
+        );
       if (rd && Date.now() >= (S.sweepNext || 0)) return `golist:${rd.tb}`;
       if (roundNext(ps)) return swSig();
       // tìm hết TB ◐ → kiểm các TB ✓ Xong chưa kiểm (bạn yêu cầu 24/11), xong mới sang tiếp nhận / lượt mới. Thanh lọc đang ở mục khác “Tất cả” → bỏ
@@ -15167,6 +15180,25 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
                     ? 'chờ'
                     : '';
   const hoanLaiDuoc = (s, now) => hoanLaiVi(s, now) === '';
+  // (06/12) TB 🤖 bỏ dở giữa tiếp nhận và chuyển lãnh đạo mà không còn gì đưa nó trở lại: danh sách làm lại (S.redo) nằm ở sessionStorage của
+  // tab – tab làm trước đóng thì tab mới bật Tự động không biết các TB này (không tiếp nhận lại vì đã có mốc tiếp nhận, không tìm ở danh sách vì
+  // chưa chuyển lãnh đạo) và chúng đứng mãi. lai = TB đã tiếp nhận / nhập đơn, chưa chuyển lãnh đạo; ngo = TB đã bấm Lưu hồ sơ chưa rõ kết quả.
+  // Bỏ qua TB 🤖 đang làm và TB vừa đụng tới (MO_COI_MS)
+  const MO_COI_MS = 10 * 60 * 1000;
+  function moCoi(now) {
+    const dang = [String(S.recv), chainTbId()];
+    const lai = [];
+    const ngo = [];
+    for (const x of S.data) {
+      const id = String(x.tb);
+      const s = S.stage[id];
+      if (!x.soBienNhan || !s || s.hoan || s.tra || s.xong || dang.includes(id) || S.autoHold.has(id) || leasedOther(id)) continue;
+      if (luuChuaRo(s)) {
+        if (now - s.tnClick >= MO_COI_MS) ngo.push(id);
+      } else if (stageOf(x) === 'tn' && showStage(x) === 'chua' && now - Math.max(s.tn || 0, s.don || 0, s.cv || 0) >= MO_COI_MS && !(S.redo || []).includes(id)) lai.push(id);
+    }
+    return { lai, ngo };
+  }
   let hoanLaiSig = '';
   function hoanLai(now) {
     if (S.opts.tuLaiHoan === false || !userQuiet(20000)) return;
@@ -15188,7 +15220,21 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       saveStage(id);
       log0(`🤖 TB ${id}: tự làm lại sau tạm hoãn (lần ${s0.hoanLai}/${HOAN_LAI_MAX})`);
     }
-    if (ds.length) renderTop();
+    const mc = moCoi(now);
+    for (const id of mc.ngo) {
+      const s0 = { ...S.stage[id] };
+      s0.tnNgo = { click: s0.tnClick, n: 0, at: 0 };
+      s0.tn = s0.tnClick;
+      s0.tnBy = 'suy';
+      delete s0.tnClick;
+      S.stage[id] = s0;
+      redoSet(id, true);
+      saveStage(id);
+    }
+    for (const id of mc.lai) redoSet(id, true);
+    const mcAll = [...mc.ngo, ...mc.lai];
+    if (mcAll.length) log0(`🤖 ${mcAll.length} TB đã tiếp nhận mà chưa chuyển lãnh đạo, không ai làm tiếp – tìm ở Danh sách hồ sơ thụ lý làm tiếp: ${mcAll.join(', ')}`);
+    if (ds.length || mc.ngo.length) renderTop();
     // TB còn hoãn mà 🤖 không tự làm lại: ghi một dòng mỗi khi danh sách đổi (để biết TB nào chờ bạn)
     const con = S.data
       .map((x) => [String(x.tb), hoanLaiVi(S.stage[String(x.tb)], now)])

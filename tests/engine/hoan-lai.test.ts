@@ -73,7 +73,7 @@ describe('TB còn hoãn mà máy không tự làm lại', () => {
 // traGone của panel.js: TB tiếp nhận chưa chắc (tnNgo) mà tìm không thấy hồ sơ
 describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sách', () => {
   function make(stage: any, why = '', lanh = true) {
-    const a = panel.indexOf('  function traGone(x, r) {');
+    const a = panel.indexOf('  const TN_NGO_CHO_MS = ');
     const b = panel.indexOf('    if (r && r.row) {', a);
     if (a < 0 || b < a) throw new Error('không thấy traGone trong panel.js');
     const S: any = { stage: { '7': stage }, dsThay: lanh ? Date.now() : 0 };
@@ -117,11 +117,17 @@ describe('TB đã bấm Lưu hồ sơ chưa rõ kết quả: kiểm ở danh sá
     expect(t.S.stage['7']).toEqual({ hoanLai: 1 });
     expect(t.W.redo).toEqual(['7']);
   });
-  it('danh sách 10 phút nay chưa tìm ra hồ sơ nào (phiên hỏng): không kết luận, không tiếp nhận lại', () => {
-    const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: 5 } }, '', false);
+  it('lần 2 mà sau lần 1 danh sách chưa tìm ra hồ sơ nào khác, lần 1 mới cách 5 phút (phiên có thể hỏng): không kết luận', () => {
+    const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: Date.now() - 5 * 60 * 1000 } }, '', false);
     expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
     expect(t.S.stage['7'].tn).toBe(1);
     expect(t.W.redo).toEqual([]);
+  });
+  it('lần 1 đã cách 25 phút: lần 2 kết luận dù chưa thấy hồ sơ khác (Tự động không đứng mãi)', () => {
+    const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: Date.now() - 25 * 60 * 1000 } }, '', false);
+    expect(t.f({ tb: 7 }, MISS).k).toBe('wait');
+    expect(t.S.stage['7'].tn).toBeUndefined();
+    expect(t.W.redo).toEqual(['7']);
   });
   it('thấy hồ sơ → đã lưu: bỏ dấu chưa chắc, làm tiếp', () => {
     const t = make({ tn: 1, tnBy: 'suy', tnNgo: { click: 1, n: 1, at: 5 } });
@@ -157,5 +163,57 @@ describe('TB ✓ suy ra từ danh sách: kiểm lại định kỳ', () => {
   });
   it('chưa rõ lãnh đạo trả chưa (ldUnk) → vẫn 10 ngày như cũ', () => {
     expect(make({ xong: now - 3 * 24 * 60 * PHUT, xongBy: 'ds', ldUnk: 1, chk: now - 40 * PHUT })()).toBe(1);
+  });
+});
+
+// moCoi của panel.js: TB bỏ dở giữa tiếp nhận và chuyển lãnh đạo mà tab hiện tại không biết
+describe('TB đã tiếp nhận mà không ai làm tiếp (tab làm trước đã đóng)', () => {
+  const PHUT = 60 * 1000;
+  function make(stage: Record<string, any>, opts: { recv?: string; chain?: string; redo?: string[] } = {}) {
+    const a = panel.indexOf('  const MO_COI_MS = ');
+    const b = panel.indexOf('  let hoanLaiSig', a);
+    if (a < 0 || b < a) throw new Error('không thấy moCoi trong panel.js');
+    const data = Object.keys(stage).map((tb) => ({ tb: +tb, soBienNhan: 'KH' + tb }));
+    const S: any = { stage, data, recv: opts.recv || '', redo: opts.redo || [], autoHold: new Map() };
+    const env = {
+      S,
+      chainTbId: () => opts.chain || '',
+      luuChuaRo: (s: any) => !!s && !!s.tnClick && !s.tn,
+      stageOf: (x: any) => {
+        const s = S.stage[String(x.tb)];
+        return s && s.xong ? 'xong' : s && s.hoan ? 'hoan' : s && (s.tn || s.don) ? 'tn' : 'chua';
+      },
+      showStage: (x: any) => {
+        const s = S.stage[String(x.tb)] || {};
+        return s.ld || s.kq || s.trk || s.sot ? 'tn' : 'chua';
+      },
+      leasedOther: () => false,
+    };
+    const f = new Function(...Object.keys(env), panel.slice(a, b) + '\n return moCoi;')(...Object.values(env)) as (now: number) => { lai: string[]; ngo: string[] };
+    return f;
+  }
+  const now = Date.now();
+  it('đã tiếp nhận / nhập đơn, chưa chuyển lãnh đạo, 30 phút không ai đụng → làm lại', () => {
+    const f = make({ '1': { tn: now - 30 * PHUT }, '2': { tn: now - 40 * PHUT, don: now - 35 * PHUT } });
+    expect(f(now)).toEqual({ lai: ['1', '2'], ngo: [] });
+  });
+  it('đã bấm Lưu hồ sơ chưa rõ, quá 10 phút → kiểm ở danh sách', () => {
+    expect(make({ '1': { tnClick: now - 30 * PHUT } })(now)).toEqual({ lai: [], ngo: ['1'] });
+    expect(make({ '1': { tnClick: now - 3 * PHUT } })(now)).toEqual({ lai: [], ngo: [] });
+  });
+  it('bỏ qua: TB đang làm, vừa đụng tới, đã chuyển lãnh đạo, tạm hoãn, xong, đã có trong danh sách làm lại', () => {
+    const f = make(
+      {
+        '1': { tn: now - 30 * PHUT },
+        '2': { tn: now - 2 * PHUT },
+        '3': { tn: now - 30 * PHUT, ld: now - 20 * PHUT },
+        '4': { tn: now - 30 * PHUT, hoan: { at: 1 } },
+        '5': { tn: now - 30 * PHUT, xong: 1 },
+        '6': { tn: now - 30 * PHUT },
+        '7': { tn: now - 30 * PHUT },
+      },
+      { recv: '1', chain: '7', redo: ['6'] }
+    );
+    expect(f(now)).toEqual({ lai: [], ngo: [] });
   });
 });
