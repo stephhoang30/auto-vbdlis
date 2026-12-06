@@ -168,7 +168,7 @@ async function dongBoTab(main: number, viec: number | null) {
     const st = await chrome.storage.local.get([K_SOTAB, K_MORE(an), kMain]);
     if (Number(st[kMain]) !== main) return; // chỉ tab chính quyết số tab
     const nav = navigator as Navigator & { deviceMemory?: number };
-    const want = tabMuon(st[K_SOTAB], viec, maxTabChay(nav.deviceMemory, nav.hardwareConcurrency));
+    const want = tabMuon(st[K_SOTAB] == null ? 'auto' : st[K_SOTAB], viec, maxTabChay(nav.deviceMemory, nav.hardwareConcurrency));
     if (want == null) return;
     const open = new Set((await chrome.tabs.query({})).map((x) => x.id));
     const more = ((st[K_MORE(an)] as number[]) || []).filter((x) => open.has(x));

@@ -78,7 +78,7 @@ const S = {
   ghim: null as GhimTt | null, // tab đang mang kho cookie riêng (ghim tài khoản vào tab)
   capNhat: null as CapNhat | null, // (06/12) bản tiện ích mới đã build, chưa nạp
   tuCapNhat: true, // tự cập nhật khi máy rảnh
-  soTab: 1 as SoTab, // số tab chạy Tự động cùng lúc ('auto' = theo số TB còn lại)
+  soTab: 'auto' as SoTab, // số tab chạy Tự động cùng lúc ('auto' = theo số TB còn lại)
   activeTab: -1,
   pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
   pinCur: null as string | null,
@@ -1166,7 +1166,7 @@ async function load() {
   S.tuCapNhat = (await chrome.storage.local.get('tuCapNhat')).tuCapNhat !== false;
   {
     const so = (await chrome.storage.local.get(K_SOTAB))[K_SOTAB];
-    S.soTab = so === 'auto' ? 'auto' : Math.max(1, Number(so) || 1);
+    S.soTab = so == null || so === 'auto' ? 'auto' : Math.max(1, Number(so) || 1);
   }
   // bảng bên đang mở: hỏi bản mới mỗi 30 giây (bộ chạy nền tự tải lại khi máy rảnh nếu bật Tự cập nhật)
   const hoiCn = () => chrome.runtime.sendMessage({ type: 'vdn-capnhat', act: 'check' }).catch(() => {});
