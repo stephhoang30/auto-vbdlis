@@ -2537,7 +2537,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   async function leaseSend(more) {
     let r = null;
     try {
-      r = await send({ type: 'vbdlis-ln-lease', ids: leaseIds(more), cv: !isLd(), viec: viecCon(), hoan: S.data.filter((x) => stageOf(x) === 'hoan').length });
+      r = await send({ type: 'vbdlis-ln-lease', ids: leaseIds(more), cv: cvChac(), viec: viecCon(), hoan: S.data.filter((x) => stageOf(x) === 'hoan').length });
     } catch (e) {}
     if (!r || !r.ok) return null;
     S.leaseAt = Date.now();
@@ -8553,7 +8553,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       audioReady();
       setStatus('🤖 Tự động hết: BẬT – tiện ích tự chạy màn hình đang mở.');
       // nhận tab này là tab chạy TRƯỚC khi ghi tuDong – tab chạy cũ không tưởng mình vẫn là tab chạy dù chỉ chốc lát
-      send({ type: 'vbdlis-ln-claim', cv: !isLd(), viec: viecCon(), hoan: S.data.filter((x) => stageOf(x) === 'hoan').length })
+      send({ type: 'vbdlis-ln-claim', cv: cvChac(), viec: viecCon(), hoan: S.data.filter((x) => stageOf(x) === 'hoan').length })
         .then((r) => {
           if (r && r.ok && r.tabId != null) S.autoTab = r.tabId;
         })
@@ -12783,6 +12783,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const isLd = () => {
     const r = accRole();
     return r ? r === 'ld' : S.opts.vaiTro === 'ld';
+  };
+  // CHẮC CHẮN là tab Chuyên viên (để bộ chạy nền mở tab chạy thêm): phải đọc được tài khoản đang đăng nhập và đó không phải tài khoản Lãnh đạo.
+  // (Thử thật 06/12: lúc trang đang tải chưa đọc được tài khoản, tab Lãnh đạo bị coi là Chuyên viên theo ô Vai trò → mở 3 tab chạy thêm bằng
+  // tài khoản lãnh đạo.)
+  const cvChac = () => {
+    const r = accRole();
+    return r ? r === 'cv' : !!roleAcc && S.opts.vaiTro !== 'ld' && roleAcc !== accNorm(S.opts.ctLD || '');
   };
   const LD_BUOC_DEF = 'Chuyên viên hoàn tất';
   const LD_MAX = 3; // một hồ sơ lỗi tối đa 3 lần rồi bỏ qua (như bản 0.9.3)

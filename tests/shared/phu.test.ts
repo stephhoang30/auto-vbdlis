@@ -109,6 +109,13 @@ describe('nối vào bộ chạy nền', () => {
     expect(sw).toMatch(/async function ctxAn\([\s\S]{0,200}const p = await phuOf\(tab\.id\);\s*if \(p\) return p\.an;/);
     expect(sw).toMatch(/incognito: await ctxAn\(tab\)/);
   });
+  it('chỉ tab chắc chắn là Chuyên viên mới mở tab chạy thêm; tab chạy thêm mở từ tab khác thì đóng', () => {
+    const panel = readFileSync('src/legacy/panel.js', 'utf8');
+    expect(panel).toMatch(/const cvChac = \(\) => \{\s*const r = accRole\(\);\s*return r \? r === 'cv' : !!roleAcc && S\.opts\.vaiTro !== 'ld' && roleAcc !== accNorm\(S\.opts\.ctLD \|\| ''\);/);
+    expect(panel).toMatch(/type: 'vbdlis-ln-lease', ids: leaseIds\(more\), cv: cvChac\(\),/);
+    expect(panel).toMatch(/type: 'vbdlis-ln-claim', cv: cvChac\(\),/);
+    expect(sw).toMatch(/const la = moi\.find\(\(p\) => p\.an !== an \|\| p\.main !== main\);\s*if \(la\) \{\s*dbAt = now;\s*await botTabChay\(la\.tabId, la\.an\);/);
+  });
   it('cửa sổ chờ đăng nhập bị đóng → thôi mở lại tới khi chọn lại Số tab chạy', () => {
     expect(bg).toMatch(/if \(p\.tabId === tabId && \(p\.st === 'dn' \|\| p\.st === 'cho'\)\) \{[\s\S]{0,120}onDoi\(\{ \.\.\.p, st: 'loi', msg: CAN_DN \}, p\);/);
     expect(sw).toMatch(/dung: sau\.msg === CAN_DN/);

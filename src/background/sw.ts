@@ -176,7 +176,15 @@ async function dongBoTab(main: number, viec: number | null, hoan: number | null)
     const loi = ses[K_PHU_LOI] as { at: number; dung?: boolean } | undefined;
     const now = Date.now();
     const open = new Set((await chrome.tabs.query({})).map((x) => x.id));
-    const ps = (await dsPhu()).filter((p) => p.an === an && open.has(p.tabId));
+    const moi = (await dsPhu()).filter((p) => open.has(p.tabId));
+    // tab chạy thêm không thuộc tab chính này (mở từ tab khác – vd. tab Lãnh đạo bị nhận nhầm vai trò) → đóng
+    const la = moi.find((p) => p.an !== an || p.main !== main);
+    if (la) {
+      dbAt = now;
+      await botTabChay(la.tabId, la.an);
+      return;
+    }
+    const ps = moi;
     const more = ((st[K_MORE(an)] as number[]) || []).filter((x) => open.has(x));
     // tab phụ kiểu cũ (chung phiên với tab chính, không có kho riêng) → bỏ
     const cu = more.find((id) => !ps.some((p) => p.tabId === id));
