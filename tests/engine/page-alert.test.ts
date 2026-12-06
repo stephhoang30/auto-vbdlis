@@ -69,3 +69,55 @@ describe('hộp báo lỗi script của VBDLIS', () => {
     expect(t.events.length).toBe(1);
   });
 });
+
+describe('khóa localStorage riêng từng tab (demo nhiều tab 07/12)', () => {
+  function trang(cu: Record<string, string> = {}) {
+    class Storage {
+      m: Map<string, string>;
+      constructor(o: Record<string, string>) {
+        this.m = new Map(Object.entries(o));
+      }
+    }
+    const P: any = Storage.prototype;
+    P.getItem = function (k: string) {
+      return this.m.has(k) ? this.m.get(k) : null;
+    };
+    P.setItem = function (k: string, v: string) {
+      this.m.set(k, String(v));
+    };
+    P.removeItem = function (k: string) {
+      this.m.delete(k);
+    };
+    const ls: any = new Storage(cu);
+    const ss: any = new Storage({});
+    const win: any = { alert() {}, Storage, localStorage: ls, sessionStorage: ss };
+    const run = () => new Function('window', 'document', 'console', 'CustomEvent', src)(win, { dispatchEvent: () => true }, { warn() {} }, class {});
+    run();
+    return { ls, ss, run };
+  }
+
+  it('cấu hình xử lý công việc, biên nhận vừa tiếp nhận, truy vấn trang: ghi / đọc / xóa ở sessionStorage', () => {
+    const t = trang();
+    t.ls.setItem('xuLyCongViecConfig', '{"cv":1}');
+    t.ls.setItem('bienNhanVuaTiepNhan', '{"so":1}');
+    t.ls.setItem('routeManagerQuery', '');
+    expect(t.ls.m.size).toBe(0);
+    expect(t.ss.getItem('xuLyCongViecConfig')).toBe('{"cv":1}');
+    expect(t.ls.getItem('bienNhanVuaTiepNhan')).toBe('{"so":1}');
+    t.ls.removeItem('bienNhanVuaTiepNhan');
+    expect(t.ss.getItem('bienNhanVuaTiepNhan')).toBeNull();
+  });
+
+  it('khóa khác vẫn ở localStorage; bản chung còn sót của tab khác bị bỏ; nạp hai lần không bọc hai lần', () => {
+    const t = trang({ xuLyCongViecConfig: '{"ld":1}', VBDLISDB: 'x' });
+    expect(t.ls.m.has('xuLyCongViecConfig')).toBe(false);
+    expect(t.ls.getItem('xuLyCongViecConfig')).toBeNull();
+    t.ls.setItem('orderConfig', 'y');
+    expect(t.ls.m.get('orderConfig')).toBe('y');
+    expect(t.ls.getItem('VBDLISDB')).toBe('x');
+    t.run();
+    t.ls.setItem('xuLyCongViecConfig', 'z');
+    expect(t.ss.m.get('xuLyCongViecConfig')).toBe('z');
+    expect(t.ls.m.has('xuLyCongViecConfig')).toBe(false);
+  });
+});

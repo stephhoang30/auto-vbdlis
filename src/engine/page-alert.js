@@ -47,3 +47,39 @@
   };
   X.prototype.__vdnTok = true;
 })();
+
+// (07/12) Bộ nhớ trang riêng từng tab. VBDLIS cache ở localStorage – chung cho MỌI tab VBDLIS, kể cả tab của tài khoản khác (tab đã ghim,
+// tab chạy thêm): cấu hình người dùng 'xuLyCongViecConfig' (quyền, quy trình, người chuyển tiếp; dùng lại 10 phút), hồ sơ vừa tiếp nhận
+// 'bienNhanVuaTiepNhan', trang đang mở 'routeManagerQuery'. Demo nhiều tab bắt được: tab Chuyên viên dùng cấu hình của tab Lãnh đạo →
+// Danh sách hồ sơ thụ lý trống (đúng lỗi thử thật 06/12 “tab chuyên viên hiện dữ liệu lãnh đạo”), biên nhận vừa tiếp nhận là của tab
+// khác. Các khóa này chuyển sang sessionStorage: riêng từng tab, còn nguyên khi tải lại trang.
+(() => {
+  const RIENG = new Set(['xuLyCongViecConfig', 'bienNhanVuaTiepNhan', 'routeManagerQuery']);
+  let ls = null;
+  let ss = null;
+  try {
+    ls = window.localStorage;
+    ss = window.sessionStorage;
+  } catch (e) {
+    return;
+  }
+  const P = window.Storage && window.Storage.prototype;
+  if (!ls || !ss || !P || P.__vdnRieng) return;
+  const get = P.getItem;
+  const set = P.setItem;
+  const rm = P.removeItem;
+  const kho = (st, k) => (st === ls && RIENG.has(String(k)) ? ss : st);
+  P.getItem = function getItem(k) {
+    return get.call(kho(this, k), k);
+  };
+  P.setItem = function setItem(k, v) {
+    return set.call(kho(this, k), k, v);
+  };
+  P.removeItem = function removeItem(k) {
+    return rm.call(kho(this, k), k);
+  };
+  P.__vdnRieng = true;
+  try {
+    for (const k of RIENG) rm.call(ls, k); // bản chung còn sót (của tab khác) thì bỏ
+  } catch (e) {}
+})();
