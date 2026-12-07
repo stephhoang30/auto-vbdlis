@@ -1,4 +1,4 @@
-// VBDLIS Điền Nhanh – GHI THAO TÁC
+// auto-vbdlis – GHI THAO TÁC
 // Ghi lại thao tác của bạn trên VBDLIS để gửi cho người hỗ trợ chỉnh tiện ích cho khớp trang thật:
 //  - bấm nút / chọn trong danh sách / nhập vào ô (kèm nhãn ô, tên cửa sổ)
 //  - cửa sổ mở / đóng (kèm cấu trúc các ô, nút, bảng trong cửa sổ)
@@ -706,7 +706,7 @@
     const host = document.getElementById(PANEL_HOST);
     if (host) panelVer = host.getAttribute('data-ver') || '';
     return {
-      tool: 'VBDLIS Điền Nhanh – ghi thao tác',
+      tool: 'auto-vbdlis – ghi thao tác',
       recorderVersion: V,
       panelVersion: panelVer,
       started: st.start ? new Date(st.start).toISOString() : '',

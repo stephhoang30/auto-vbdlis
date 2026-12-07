@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Tiện ích Chrome điền nhanh hồ sơ trên VBDLIS từ dữ liệu Excel",
+  "description": "Tiện ích Chrome tự động nhập hồ sơ đăng ký đất đai trên VBDLIS theo danh sách Excel",
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",

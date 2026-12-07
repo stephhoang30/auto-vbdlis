@@ -1,4 +1,4 @@
-// VBDLIS Điền Nhanh – bước 2: điền các ô "khó" bằng chính thư viện của trang VBDLIS
+// auto-vbdlis – bước 2: điền các ô "khó" bằng chính thư viện của trang VBDLIS
 // (ô có lịch chọn ngày, ô số định dạng "56.5 m²", ô có mặt nạ nhập…).
 // Hàm này được background chạy TRONG trang (world MAIN) để dùng được jQuery/plugin của trang.
 // Các ô cần điền đã được bộ điền đánh dấu bằng thuộc tính data-vbdlis-ln-id.

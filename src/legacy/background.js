@@ -1,4 +1,4 @@
-// VBDLIS Điền Nhanh – service worker
+// auto-vbdlis – service worker
 // Bấm biểu tượng (hoặc Alt+Q) để mở/ẩn bảng điền trên tab đang xem.
 // Tiện ích chỉ chạm vào trang khi bạn bấm biểu tượng / các nút trong bảng điền, hoặc khi bạn bật “🤖 Tự động hết”
 // (khi đó trang tải lại thì bảng tự mở lại để làm tiếp).

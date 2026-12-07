@@ -1,4 +1,4 @@
-// VBDLIS Điền Nhanh – bộ điền (chạy trong từng khung của trang VBDLIS)
+// auto-vbdlis – bộ điền (chạy trong từng khung của trang VBDLIS)
 // Tìm ô theo NHÃN hiển thị trên màn hình (vd. "Số thửa", "Số giấy tờ"), không phụ thuộc id của trang.
 // Bấm nút MỞ cửa sổ nhập: "+ Thêm thửa đất" (màn hình tiếp nhận) và "Thêm → Cá nhân" / "Thêm → Thửa đất"
 // (cửa sổ Nhập đơn đăng ký). Nút Lưu được bấm: "Lưu" của cửa sổ CHỦ SỬ DỤNG (bạn yêu cầu nhập chủ tự động), "Lưu" cửa sổ

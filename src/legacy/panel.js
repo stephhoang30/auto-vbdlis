@@ -1,4 +1,4 @@
-// VBDLIS Điền Nhanh – bảng điều khiển nổi (khung chính của trang)
+// auto-vbdlis – bảng điều khiển nổi (khung chính của trang)
 (() => {
   const HOST_ID = 'vbdlis-ln-dien-nhanh-host';
   const isAlive = () => {
@@ -644,7 +644,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style>
 <div class="pn">
-  <div class="hd"><b>VBDLIS Điền Nhanh – Lục Nam <small style="font-weight:400;opacity:.8">v${PANEL_VERSION}</small></b><button id="miniAuto" title="🤖 Tự động hết: bấm để bật (tự chạy luôn màn hình đang mở) / tắt">🤖</button><button id="rec" title="Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS rồi xuất ra file để gửi người hỗ trợ">●</button><button id="dock" title="Gắn bảng sát cạnh phải, cao hết màn hình (trang VBDLIS dồn sang trái nhường chỗ)">📌</button><button id="min" title="Thu nhỏ">–</button><button id="close" title="Ẩn (Alt+Q để mở lại)">×</button></div>
+  <div class="hd"><b>auto-vbdlis – Lục Nam <small style="font-weight:400;opacity:.8">v${PANEL_VERSION}</small></b><button id="miniAuto" title="🤖 Tự động hết: bấm để bật (tự chạy luôn màn hình đang mở) / tắt">🤖</button><button id="rec" title="Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS rồi xuất ra file để gửi người hỗ trợ">●</button><button id="dock" title="Gắn bảng sát cạnh phải, cao hết màn hình (trang VBDLIS dồn sang trái nhường chỗ)">📌</button><button id="min" title="Thu nhỏ">–</button><button id="close" title="Ẩn (Alt+Q để mở lại)">×</button></div>
   <div class="bd">
     <div class="row" id="xaRow"><span class="muted" style="flex:none">Xã/Phường:</span><select id="optXa" title="Phường Việt Yên: như trước. Xã Lục Nam: Phường/Xã 7444, quy trình BNI_XA_KH2959_DK_KCG, Điều kiện 3, chủ 1 = Hộ gia đình + Chủ hộ, Ngày sinh đầy đủ, nguồn gốc 3 / 2, thời hạn năm 2076 / Lâu dài, giữ ONT, số biên nhận chỉ thửa đầu"><option value="np">Xã Lục Nam</option></select></div>
     <div class="row" id="roleRow"><span class="muted" style="flex:none">Vai trò:</span><select id="optVaiTro" title="Chuyên viên: tiếp nhận → nhập đơn → chuyển lãnh đạo → trả hồ sơ (như trước). Lãnh đạo: máy đăng nhập tài khoản lãnh đạo – 🤖 ký duyệt hồ sơ, chuyển bước 4 (như bản 0.9.3)."><option value="cv">Chuyên viên (tiếp nhận → nhập đơn → trả hồ sơ)</option><option value="ld">Lãnh đạo (ký duyệt → chuyển bước 4)</option></select></div>
@@ -15075,7 +15075,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     } catch (e) {
       // lỗi của bộ theo dõi (không làm dừng tiện ích) – ghi ra console để chẩn đoán
       try {
-        console.warn('[VBDLIS Điền Nhanh] autoTick', e);
+        console.warn('[auto-vbdlis] autoTick', e);
       } catch (e2) {}
     } finally {
       autoTicking = false;
@@ -15496,7 +15496,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   function log0(t) {
     setStatus(t);
     try {
-      console.info('[VBDLIS Điền Nhanh]', t);
+      console.info('[auto-vbdlis]', t);
     } catch (e) {}
   }
   // bạn tự Trả hồ sơ (bấm Thực hiện ở cửa sổ Trả hồ sơ, rồi Đồng ý nếu trang hỏi): trang báo thành công, hoặc cửa sổ đóng mà không báo lỗi
