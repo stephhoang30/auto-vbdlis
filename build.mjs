@@ -2,7 +2,7 @@
 //   node build.mjs           build một lần
 //   node build.mjs --watch   build lại khi mã đổi
 //   node build.mjs --store   bỏ "key" khỏi manifest và đóng gói .zip để nộp Chrome Web Store
-//   node build.mjs --phat-hanh  bản phát hành: số bản đúng số gốc (1.0.0), không thêm số đếm
+//   node build.mjs --phat-hanh  bản phát hành: số bản đúng số gốc (1.0.0), không tự lên bản sau
 //   node build.mjs --preview thêm dist/xem-thu/ – bảng bên chạy ngoài Chrome với dữ liệu bịa (dev/chrome-stub.js)
 import { build, context } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -19,7 +19,7 @@ const store = args.has('--store');
 const watch = args.has('--watch');
 const preview = args.has('--preview');
 const demo = args.has('--demo'); // bản cho demo nhiều tab (dev/nhieu-tab-demo): thư mục riêng, không đụng bản Chrome đang nạp
-// (07/12) bản phát hành: số bản đúng số gốc trong manifest.src.json (build thường thêm số đếm 1.0.0.1, 1.0.0.2…, src/build/so-ban.mjs)
+// (07/12) bản phát hành: số bản đúng số gốc trong manifest.src.json (build thường tự lên bản sau 1.0.1 … 1.0.9 → 1.1.0 … 1.1.9 → 1.2.0, src/build/so-ban.mjs)
 const phatHanh = store || args.has('--phat-hanh');
 
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.src.json'), 'utf8'));
