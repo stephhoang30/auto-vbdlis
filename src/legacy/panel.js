@@ -3126,6 +3126,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     let noRetry = false; // lỗi chờ BẠN quyết (đã bấm nút quyết định, hộp hỏi sau cú bấm…): 🤖 không tự chạy lại TB đó
     const recvAtStart = S.recv; // con trỏ tiếp nhận lúc bắt đầu chạy
     let stage3 = false; // lần chạy làm hồ sơ cũ (chặng cuối / tìm ở danh sách / cửa sổ bạn mở) → KHÔNG đổi con trỏ tiếp nhận (TB ở trên vẫn chạy theo)
+    let trkLai = 0; // số lần đã đóng / mở lại Quy trình vì vừa chuyển Trả kết quả mà Quy trình còn hiện bước cũ (xem runForward)
     // 🤖 làm tiếp TB đã mở từ Danh sách hồ sơ thụ lý (không phải con trỏ tiếp nhận), vd. sau khi trang tải lại → không đổi con trỏ
     if (fromAuto && chainTbId() && sigTb(fromAuto) === chainTbId() && chainTbId() !== String(S.recv)) stage3 = true;
     // 🤖 tự làm tiếp (resume:<TB>): làm đúng TB của hồ sơ đang mở (đọc số biên nhận lúc quyết định) – không đổi TB đang chọn
@@ -4592,6 +4593,50 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (me && me !== accNorm(acc)) throw ask(`tài khoản đang đăng nhập là “${me}”, khác tài khoản chuyên viên trong cài đặt (“${acc}”) – sửa ở tab Biên nhận`, '');
     };
     // Quy trình 'tn' / 'cv' / 'kq' (đã tích đủ): (cv: nhập đơn nếu chưa) → tích “Đã xử lý” → Chuyển tiếp → chọn đúng người → Thực thi
+    // (07/12, TB 1318 1330 1386 1387 1390 1395) bấm Thực thi chuyển bước Trả kết quả, mở lại hồ sơ mà Quy trình còn 5 tác vụ đã tích đủ → trước đây
+    // tạm hoãn ngay “có thể CHƯA chuyển”, trong khi VBDLIS đã chuyển (mở lại sau đó thấy “Kết ISO + Trả hồ sơ”): cửa sổ Quy trình được dùng lại còn
+    // bảng cũ / máy chủ chậm cập nhật. Nay đánh dấu dòng cũ, đóng Quy trình (không lưu gì), chờ 5 / 15 / 30 giây, tìm lại hồ sơ ở danh sách (tải
+    // mới) rồi mở lại – ra bước Trả kết quả thì Trả hồ sơ luôn; 3 lần vẫn bước cũ mới hỏi bạn như cũ. false = không mở lại được (hỏi bạn)
+    const TRK_LAI_MS = [5000, 15000, 30000];
+    const qtReopenTrk = async () => {
+      const ms = TRK_LAI_MS[trkLai++];
+      const c = (cur = step(`Quy trình còn bước cũ – đóng, mở lại hồ sơ (lần ${trkLai}/${TRK_LAI_MS.length})`));
+      const old = qtRows(qtModal()).map((r) => r.tr);
+      if (!(await act('closeTop', { win: '^quy trinh xu ly' })).some((y) => y.ok)) {
+        c.skip('không đóng được cửa sổ Quy trình');
+        return false;
+      }
+      c.wait(`vừa bấm “Thực thi” chuyển bước Trả kết quả – chờ ${Math.round(ms / 1000)} giây cho VBDLIS cập nhật`);
+      for (const t0 = Date.now(); Date.now() - t0 < ms * slowK(); ) {
+        stopIf();
+        await sleep(500);
+      }
+      c.ok();
+      const now = String(Date.now());
+      old.forEach((tr) => tr.setAttribute(QT_CU, now));
+      if (onListPage() || (sbnSearch() && listDataRows().length)) {
+        cur = step(`Tìm lại hồ sơ ${tb.soBienNhan}`);
+        S.listRun = true;
+        let r;
+        try {
+          r = await searchList(tb, alive);
+        } finally {
+          S.listRun = false;
+        }
+        if (r.err || !r.row) {
+          cur.skip(r.err || 'chưa thấy đúng hồ sơ ở danh sách');
+          return false;
+        }
+        cur.ok();
+        await openFromList(tb, r.row);
+        return true;
+      }
+      if (btnXuLyHoSo() && !sbnSearch()) {
+        await openQt();
+        return true;
+      }
+      return false;
+    };
     const runForward = async (q) => {
       const v = q.v;
       const F = FWD[v];
@@ -4607,6 +4652,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (s.hoan) throw ask(`TB ${tb.tb} đang tạm hoãn – tiện ích không chuyển tiếp`, actBtn('unHoan', tb.tb, `Bỏ tạm hoãn, chạy TB ${tb.tb}`));
       // mỗi bước chỉ bấm Thực thi MỘT lần: đã bấm mà Quy trình vẫn ở bước cũ → không bấm lại, nhờ bạn xem
       if (pending(s, F.k)) {
+        // (07/12) vừa chuyển bước Trả kết quả mà Quy trình còn 5 tác vụ: đóng, chờ, mở lại (tối đa 3 lần) trước khi hỏi bạn
+        if (F.k === 'trk' && !s.fwd.tt && trkLai < TRK_LAI_MS.length && (await qtReopenTrk())) return;
         // Quy trình vẫn ở bước cũ = chưa chuyển lãnh đạo: dấu đang chuyển ghi 'old' (không hiện ◐); trong 30 phút vẫn không bấm lại
         if (F.k === 'ld' && !s.fwd.bad) await setMark(tb.tb, 'fwd', { ...s.fwd, bad: 'old' });
         throw ask(
@@ -10422,8 +10469,20 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       await sleep(500);
     }
   }
-  // bộ thửa của hồ sơ: theo Mã đơn (giống tên file quét); không đọc được thì theo cây
-  const dosPairs = (info) => (info.maPairs.length ? info.maPairs : info.treePairs);
+  // bộ thửa của hồ sơ: theo Mã đơn (giống tên file quét); không đọc được thì theo cây.
+  // (07/12, TB 1379) đơn lưu mà không có Mã đơn (Lưu kho hiện “(không có dữ liệu)”, cây “Mã đơn: -/-”): cây có ĐỦ thửa của đơn, còn số biên
+  // nhận và tên file quét Lục Nam chỉ mang thửa đầu → không file nào khớp. Đúng một TB có cùng bộ thửa với cây → lấy bộ thửa theo số biên
+  // nhận của TB đó (như Mã đơn bình thường)
+  const dosPairs = (info) => {
+    if (info.maPairs.length) return info.maPairs;
+    const tp = info.treePairs;
+    if (tp.length) {
+      const hit = S.data.filter((x) => sameSet(uniq((x.thua || []).filter((t) => t && t.soTo && t.soThua).map(thuaKey)), tp));
+      const k = hit.length === 1 ? tbPairs(hit[0]) : [];
+      if (k.length) return k;
+    }
+    return tp;
+  };
   const setNative = (el, v) => {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
@@ -10666,6 +10725,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     } else info = luuKhoInfo(true);
     let pairs = info ? dosPairs(info) : [];
     let ma = (info && info.ma) || '';
+    if (ma && !khPairs(ma)) ma = ''; // “(không có dữ liệu)”: đơn không có Mã đơn – báo theo bộ thửa
     if (!pairs.length && scr === 'hsq') {
       const nums = openDossierNumbers();
       if (nums.length === 1) {
@@ -11455,8 +11515,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const code = (chk && chk.getAttribute('data-actioncode')) || (link && link.getAttribute('data-actioncode')) || '';
         return { tr, name, key: norm(name), code, link, chk, shown: shownEl(tr) };
       })
-      .filter((r) => r.key && !/^(khong co du lieu|dang tai|loading)/.test(r.key));
+      .filter((r) => r.key && !/^(khong co du lieu|dang tai|loading)/.test(r.key) && !qtRowCu(r.tr));
   }
+  // dòng của bảng Quy trình LẦN MỞ TRƯỚC (tiện ích đánh dấu trước khi mở lại hồ sơ, xem runForward): cửa sổ Quy trình được dùng lại, mở lại mà
+  // trang chưa vẽ bảng mới thì bảng cũ còn nằm đó → không đọc dòng cũ trong QT_CU_MS (quá thời gian thì đọc như thường)
+  const QT_CU = 'data-vdn-qt-cu';
+  const QT_CU_MS = 15000;
+  const qtRowCu = (tr) => Date.now() - (+tr.getAttribute(QT_CU) || 0) < QT_CU_MS * slowK();
   // ô “Nhập tên tác vụ cần tìm…” của Quy trình – có chữ thì một số tác vụ đang bị ẩn
   const qtFilterText = (m) => {
     const i = m && [...m.querySelectorAll('input')].find((x) => /tac vu/.test(norm(x.placeholder || '')));
