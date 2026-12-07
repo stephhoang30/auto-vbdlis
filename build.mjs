@@ -89,7 +89,7 @@ function swapInto(from, to) {
 
 /**
  * (06/12) build.json = mã nội dung mọi tệp của bản: build lại mà mã không đổi thì tiện ích không tự tải lại.
- * (07/12) mã tính trên manifest chưa đóng số bản, rồi mới đóng số bản (src/build/so-ban.mjs) vào manifest.json.
+ * (07/12) mã tính trên manifest số gốc, rồi mới đóng số bản tự tăng (src/build/so-ban.mjs) vào manifest.json.
  */
 function writeBuildId(dir) {
   const h = createHash('sha1');
@@ -106,11 +106,10 @@ function writeBuildId(dir) {
     }
   };
   const mf = doc('manifest.json');
-  const cu = mf && { id: (doc('build.json') || {}).id, version: mf.version, version_name: mf.version_name };
-  const ban = banBuild(id, cu, new Date(), Number(String(manifest.version).split('.')[0]) || 1);
-  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, ...ban }, null, 2) + '\n');
+  const version = banBuild(id, mf && { id: (doc('build.json') || {}).id, version: mf.version }, manifest.version);
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, version }, null, 2) + '\n');
   writeFileSync(join(dir, 'build.json'), JSON.stringify({ id, at: new Date().toISOString() }) + '\n');
-  return `${id} · bản ${ban.version} (${ban.version_name})`;
+  return `${id} · bản ${version}`;
 }
 
 rmSync(out, { recursive: true, force: true });
