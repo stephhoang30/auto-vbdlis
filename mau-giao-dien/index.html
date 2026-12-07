@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>auto-vbdlis – bản xem trước giao diện</title>
+<style>
+/* ===== màu và cỡ chữ ===== */
+:root{
+  --bg:#f4f5f7; --card:#ffffff; --line:#e5e7eb; --line-strong:#d1d5db;
+  --text:#111827; --muted:#6b7280; --faint:#9ca3af;
+  --accent:#1b6b4a; --accent-ink:#ffffff; --accent-weak:#e6f2ec;
+  --warn:#b45309; --warn-bg:#fff6e5; --warn-line:#f5d9a8;
+  --bad:#b91c1c; --bad-bg:#fdecec;
+  --ok:#15803d;
+  --r:12px; --r-sm:8px;
+  --shadow:0 1px 2px rgba(17,24,39,.06);
+}
+.dark{
+  --bg:#0f1115; --card:#181b21; --line:#272b33; --line-strong:#353a44;
+  --text:#f3f4f6; --muted:#9aa1ad; --faint:#6b7280;
+  --accent:#5cc28f; --accent-ink:#06210f; --accent-weak:#16301f;
+  --warn:#fbbf24; --warn-bg:#2b2412; --warn-line:#5a4716;
+  --bad:#f87171; --bad-bg:#2c1616;
+  --ok:#4ade80;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111827;background:#e9ebef;padding:20px}
+.gallery{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
+.shot{display:flex;flex-direction:column;gap:8px}
+.shot>h2{margin:0;font-size:12px;font-weight:600;color:#4b5563;letter-spacing:.02em}
+
+/* ===== khung bảng bên ===== */
+.sp{width:380px;height:800px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);border-radius:14px;overflow:hidden;border:1px solid var(--line-strong);font-variant-numeric:tabular-nums}
+.sp svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit;cursor:pointer}
+
+.top{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+.top .name{font-weight:650;font-size:14px;flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--accent-weak);color:var(--accent)}
+.pill.idle{background:var(--bg);color:var(--muted)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.run .dot{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.seg{display:inline-flex;background:var(--bg);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;padding:4px 10px;border-radius:6px;font-size:12px;color:var(--muted)}
+.seg button.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:var(--shadow)}
+
+.body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+
+/* tiến độ cả lô */
+.batch{padding:10px 14px}
+.batch .row{display:flex;align-items:baseline;gap:8px}
+.batch .t{flex:1;color:var(--muted)}
+.batch b{font-size:14px}
+.bar{height:5px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+
+/* hồ sơ đang làm */
+.tb{padding:14px}
+.tb-head{display:flex;align-items:flex-start;gap:8px}
+.tb-id{flex:1}
+.tb-id .no{font-size:20px;font-weight:700;line-height:1.15}
+.tb-id .who{margin-top:2px}
+.tb-id .meta{color:var(--muted);font-size:12px;margin-top:2px}
+.icon-btn{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line);background:var(--card);border-radius:8px;color:var(--muted)}
+
+/* luồng 1 → 5 */
+.steps{display:flex;margin:16px 0 4px;padding:0;list-style:none}
+.steps li{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;font-size:11.5px;color:var(--faint);text-align:center}
+.steps li::before{content:"";position:absolute;top:13px;right:50%;width:100%;height:2px;background:var(--line)}
+.steps li:first-child::before{display:none}
+.steps .n{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12.5px;background:var(--card);border:2px solid var(--line-strong);color:var(--faint)}
+.steps .n svg{width:15px;height:15px;stroke-width:2.6}
+.steps li.done{color:var(--muted)}
+.steps li.done .n{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.steps li.done::before,.steps li.now::before{background:var(--accent)}
+.steps li.now{color:var(--text);font-weight:650}
+.steps li.now .n{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 4px var(--accent-weak)}
+.steps li.ask .n{border-color:var(--warn);color:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
+.steps li.ask{color:var(--warn);font-weight:650}
+.steps li.ask::before{background:var(--accent)}
+
+/* việc trong bước */
+.tasks{border-top:1px solid var(--line);margin:14px -14px -14px;padding:4px 0}
+.task{display:flex;align-items:center;gap:10px;padding:9px 14px;min-height:38px}
+.task .st{width:18px;height:18px;border-radius:50%;border:1.8px solid var(--line-strong);flex:none;display:grid;place-items:center}
+.task .st svg{width:11px;height:11px;stroke-width:3}
+.task.done .st{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.task.done .lb{color:var(--muted)}
+.task.now .st{border-color:var(--accent);border-top-color:transparent;animation:spin .9s linear infinite}
+.task.now .lb{font-weight:650}
+.task.ask .st{border-color:var(--warn);color:var(--warn);font-size:11px;font-weight:800}
+.task.ask .lb{font-weight:650;color:var(--warn)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.task .lb{flex:1}
+.task .v{color:var(--muted);font-size:12px}
+.task .chev{color:var(--faint)}
+.task .chev svg{width:15px;height:15px}
+
+/* bảng thửa trong bước */
+.sub{margin:0 14px 10px 42px;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.sub table{width:100%;border-collapse:collapse;font-size:12px}
+.sub th{font-weight:600;color:var(--muted);text-align:right;padding:6px 8px;background:var(--bg)}
+.sub td{text-align:right;padding:6px 8px;border-top:1px solid var(--line)}
+.sub th:last-child,.sub td:last-child{text-align:center;width:34px}
+.sub th:nth-child(4),.sub td:nth-child(4){text-align:left}
+.sub td svg{width:13px;height:13px;stroke-width:2.8;color:var(--accent)}
+.sub tr.now td{background:var(--accent-weak);font-weight:650}
+
+/* cần bạn */
+.ask-card{border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:var(--r);padding:12px 14px}
+.ask-card.in{margin-top:14px}
+.ask-card .h{display:flex;align-items:center;gap:8px;font-weight:650;color:var(--warn)}
+.ask-card .q{margin:8px 0 12px}
+.ask-card .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px;margin:10px 0 12px}
+.ask-card .kv span{color:var(--muted)}
+.btns{display:flex;gap:8px}
+.btn{flex:1;height:36px;border-radius:9px;border:1px solid var(--line-strong);background:var(--card);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.stop{background:var(--card);border-color:var(--line-strong);color:var(--text)}
+.btn svg{width:15px;height:15px}
+
+/* chân: nhật ký + nút */
+.foot{background:var(--card);border-top:1px solid var(--line);padding:10px 14px 12px;display:flex;flex-direction:column;gap:10px}
+.log{font-size:12px;color:var(--muted);display:flex;gap:8px}
+.log time{color:var(--faint)}
+.act{display:flex;align-items:center;gap:12px}
+.sw{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.sw i{width:38px;height:22px;border-radius:11px;background:var(--line-strong);position:relative;transition:.15s}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on i{background:var(--accent)}
+.sw.on i::after{left:18px}
+.act .btn{flex:1}
+
+.nav{display:flex;background:var(--card);border-top:1px solid var(--line)}
+.nav button{flex:1;border:0;background:none;padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--faint)}
+.nav button.on{color:var(--accent);font-weight:650}
+.nav .badge{position:absolute;top:-4px;right:-9px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--warn);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
+.nav span.ic{position:relative;display:grid}
+
+/* danh sách */
+.search{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--faint)}
+.search input{flex:1;border:0;outline:0;background:none;font:inherit;color:var(--text)}
+.chips{display:flex;gap:5px}
+.chip{padding:5px 9px;white-space:nowrap;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12px;color:var(--muted)}
+.chip b{color:var(--text);margin-left:4px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip.on b{color:inherit}
+.list{padding:0;overflow:hidden}
+.item{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .no{font-weight:700}
+.item .nm{line-height:1.25}
+.item .nm small{display:block;color:var(--muted);font-size:11.5px}
+.item.cur{background:var(--accent-weak)}
+.mini{display:flex;gap:3px;align-items:center}
+.mini i{width:14px;height:5px;border-radius:3px;background:var(--line-strong)}
+.mini i.d{background:var(--accent)}
+.mini i.n{background:var(--accent);opacity:.4}
+.mini i.a{background:var(--warn)}
+.mini i.e{background:var(--bad)}
+.tools{display:flex;gap:8px}
+.tools .btn{height:34px;font-weight:600}
+
+/* tệp */
+.drop{border:1.5px dashed var(--line-strong);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);background:var(--card)}
+.drop svg{width:24px;height:24px}
+.drop b{color:var(--text)}
+.frow{display:grid;grid-template-columns:44px 1fr auto auto;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.frow:first-child{border-top:0}
+.frow .no{font-weight:700}
+.tag{padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:600;background:var(--accent-weak);color:var(--accent)}
+.tag.miss{background:var(--bad-bg);color:var(--bad)}
+.tag.sent{background:var(--bg);color:var(--faint)}
+
+/* cài đặt */
+.grp{padding:0;overflow:hidden}
+.grp h3{margin:0;padding:10px 14px 6px;font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.set{display:flex;align-items:center;gap:10px;padding:9px 14px;border-top:1px solid var(--line);min-height:42px}
+.set .lb{flex:1}
+.set input[type=text]{width:170px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit;background:var(--bg);color:var(--text);text-align:right}
+.set .val{color:var(--muted)}
+.set .sw i{width:36px;height:20px}
+.set .sw i::after{width:16px;height:16px}
+.set .sw.on i::after{left:18px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-8 8a5 5 0 01-7-7l8.5-8.5a3.5 3.5 0 015 5L10 17.5a2 2 0 01-3-3l7.5-7.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
+    <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  </defs>
+</svg>
+
+<div class="gallery">
+
+<!-- ============ 1. Đang chạy ============ -->
+<section class="shot">
+<h2>1 · Hồ sơ – đang tự chạy</h2>
+<div class="sp">
+  <div class="top"><span class="name">auto-vbdlis</span><span class="pill run"><span class="dot"></span>Đang chạy</span></div>
+  <div class="body">
+    <div class="card batch">
+      <div class="row"><span class="t">LN 04-12 · Phần 1</span><b>12</b><span class="t" style="flex:none">/ 97</span></div>
+      <div class="bar"><i style="width:12.4%"></i></div>
+    </div>
+    <div class="card tb">
+      <div class="tb-head">
+        <div class="tb-id">
+          <div class="no">TB 948</div>
+          <div class="who">Nguyễn Văn An</div>
+          <div class="meta">KH2959.07444.38.11 · 14 thửa</div>
+        </div>
+        <button class="icon-btn" title="TB trước"><svg><use href="#i-left"/></svg></button>
+        <button class="icon-btn" title="TB sau"><svg><use href="#i-right"/></svg></button>
+      </div>
+      <ol class="steps">
+        <li class="done"><span class="n"><svg><use href="#i-check"/></svg></span>Tiếp nhận</li>
+        <li class="now"><span class="n">2</span>Nhập đơn</li>
+        <li><span class="n">3</span>Duyệt</li>
+        <li><span class="n">4</span>Lưu kho</li>
+        <li><span class="n">5</span>Trả</li>
+      </ol>
+      <div class="tasks">
+        <div class="task done"><span class="st"><svg><use href="#i-check"/></svg></span><span class="lb">Điều kiện cấp giấy</span></div>
+        <div class="task done"><span class="st"><svg><use href="#i-check"/></svg></span><span class="lb">Chủ sử dụng</span><span class="v">2 / 2</span><span class="chev"><svg><use href="#i-right"/></svg></span></div>
+        <div class="task now"><span class="st"></span><span class="lb">Thửa đất</span><span class="v">9 / 14</span><span class="chev"><svg><use href="#i-right"/></svg></span></div>
+        <div class="task"><span class="st"></span><span class="lb">Lưu đăng ký</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Hoàn tất</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Chuyển lãnh đạo</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="log"><time>21:34:07</time><span>Lưu thửa 38 / 127</span></div>
+    <div class="act"><span class="sw on"><i></i>Tự động</span><button class="btn stop"><svg><use href="#i-stop"/></svg>Dừng</button></div>
+  </div>
+  <div class="nav">
+    <button class="on"><span class="ic"><svg><use href="#i-doc"/></svg></span>Hồ sơ</button>
+    <button><span class="ic"><svg><use href="#i-list"/></svg></span>Danh sách</button>
+    <button><span class="ic"><svg><use href="#i-clip"/></svg></span>Tệp</button>
+    <button><span class="ic"><svg><use href="#i-gear"/></svg></span>Cài đặt</button>
+  </div>
+</div>
+</section>
+
+<!-- ============ 2. Chi tiết trong bước ============ -->
+<section class="shot">
+<h2>2 · Hồ sơ – mở chi tiết một việc</h2>
+<div class="sp">
+  <div class="top"><span class="name">auto-vbdlis</span><span class="pill run"><span class="dot"></span>Đang chạy</span></div>
+  <div class="body">
+    <div class="card tb">
+      <div class="tb-head">
+        <div class="tb-id">
+          <div class="no">TB 948</div>
+          <div class="who">Nguyễn Văn An</div>
+          <div class="meta">KH2959.07444.38.11 · 14 thửa</div>
+        </div>
+        <button class="icon-btn"><svg><use href="#i-left"/></svg></button>
+        <button class="icon-btn"><svg><use href="#i-right"/></svg></button>
+      </div>
+      <ol class="steps">
+        <li class="done"><span class="n"><svg><use href="#i-check"/></svg></span>Tiếp nhận</li>
+        <li class="now"><span class="n">2</span>Nhập đơn</li>
+        <li><span class="n">3</span>Duyệt</li>
+        <li><span class="n">4</span>Lưu kho</li>
+        <li><span class="n">5</span>Trả</li>
+      </ol>
+      <div class="tasks">
+        <div class="task done"><span class="st"><svg><use href="#i-check"/></svg></span><span class="lb">Điều kiện cấp giấy</span></div>
+        <div class="task done"><span class="st"><svg><use href="#i-check"/></svg></span><span class="lb">Chủ sử dụng</span><span class="v">2 / 2</span><span class="chev"><svg><use href="#i-right"/></svg></span></div>
+        <div class="task now"><span class="st"></span><span class="lb">Thửa đất</span><span class="v">9 / 14</span><span class="chev"><svg><use href="#i-down"/></svg></span></div>
+        <div class="sub"><table>
+          <tr><th>Tờ</th><th>Thửa</th><th>m²</th><th>Loại</th><th></th></tr>
+          <tr><td>38</td><td>11</td><td>422,4</td><td>ONT</td><td><svg><use href="#i-check"/></svg></td></tr>
+          <tr><td>38</td><td>96</td><td>1.205,0</td><td>LUC</td><td><svg><use href="#i-check"/></svg></td></tr>
+          <tr><td>38</td><td>112</td><td>318,7</td><td>LUC</td><td><svg><use href="#i-check"/></svg></td></tr>
+          <tr class="now"><td>38</td><td>127</td><td>540,2</td><td>BHK</td><td></td></tr>
+          <tr><td>41</td><td>8</td><td>96,5</td><td>LUC</td><td></td></tr>
+        </table></div>
+        <div class="task"><span class="st"></span><span class="lb">Lưu đăng ký</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Hoàn tất</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Chuyển lãnh đạo</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="log"><time>21:34:07</time><span>Lưu thửa 38 / 127</span></div>
+    <div class="act"><span class="sw on"><i></i>Tự động</span><button class="btn stop"><svg><use href="#i-stop"/></svg>Dừng</button></div>
+  </div>
+  <div class="nav">
+    <button class="on"><span class="ic"><svg><use href="#i-doc"/></svg></span>Hồ sơ</button>
+    <button><span class="ic"><svg><use href="#i-list"/></svg></span>Danh sách</button>
+    <button><span class="ic"><svg><use href="#i-clip"/></svg></span>Tệp</button>
+    <button><span class="ic"><svg><use href="#i-gear"/></svg></span>Cài đặt</button>
+  </div>
+</div>
+</section>
+
+<!-- ============ 3. Cần bạn ============ -->
+<section class="shot">
+<h2>3 · Hồ sơ – dừng chờ bạn</h2>
+<div class="sp">
+  <div class="top"><span class="name">auto-vbdlis</span><span class="pill warn"><span class="dot"></span>Cần bạn</span></div>
+  <div class="body">
+    <div class="card tb">
+      <div class="tb-head">
+        <div class="tb-id">
+          <div class="no">TB 947</div>
+          <div class="who">Trần Thị Bình</div>
+          <div class="meta">KH2959.07444.52.204 · 3 thửa</div>
+        </div>
+        <button class="icon-btn"><svg><use href="#i-left"/></svg></button>
+        <button class="icon-btn"><svg><use href="#i-right"/></svg></button>
+      </div>
+      <ol class="steps">
+        <li class="done"><span class="n"><svg><use href="#i-check"/></svg></span>Tiếp nhận</li>
+        <li class="ask"><span class="n">2</span>Nhập đơn</li>
+        <li><span class="n">3</span>Duyệt</li>
+        <li><span class="n">4</span>Lưu kho</li>
+        <li><span class="n">5</span>Trả</li>
+      </ol>
+      <div class="ask-card in">
+      <div class="h"><svg><use href="#i-alert"/></svg>Giấy tờ tùy thân đã tồn tại</div>
+      <div class="kv"><span>Họ tên</span><b>Trần Thị Bình</b><span>CCCD</span><b>024 1•• ••• 318</b><span>Trùng</span><b>3 bản ghi</b></div>
+      <div class="btns"><button class="btn"><svg><use href="#i-pause"/></svg>Tạm hoãn</button><button class="btn pri">Đồng ý</button></div>
+    </div>
+      <div class="tasks">
+        <div class="task done"><span class="st"><svg><use href="#i-check"/></svg></span><span class="lb">Điều kiện cấp giấy</span></div>
+        <div class="task ask"><span class="st">!</span><span class="lb">Chủ sử dụng</span><span class="v">0 / 1</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Thửa đất</span><span class="v">0 / 3</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Lưu đăng ký</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Hoàn tất</span></div>
+        <div class="task"><span class="st"></span><span class="lb">Chuyển lãnh đạo</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="log"><time>22:19:41</time><span>Chờ trả lời</span></div>
+    <div class="act"><span class="sw on"><i></i>Tự động</span><button class="btn stop"><svg><use href="#i-stop"/></svg>Dừng</button></div>
+  </div>
+  <div class="nav">
+    <button class="on"><span class="ic"><svg><use href="#i-doc"/></svg><span class="badge">1</span></span>Hồ sơ</button>
+    <button><span class="ic"><svg><use href="#i-list"/></svg></span>Danh sách</button>
+    <button><span class="ic"><svg><use href="#i-clip"/></svg></span>Tệp</button>
+    <button><span class="ic"><svg><use href="#i-gear"/></svg></span>Cài đặt</button>
+  </div>
+</div>
+</section>
+
+<!-- ============ 4. Danh sách ============ -->
+<section class="shot">
+<h2>4 · Danh sách – mỗi TB đang ở bước nào</h2>
+<div class="sp">
+  <div class="top"><span class="name">Danh sách</span><span class="pill run"><span class="dot"></span>Đang chạy</span></div>
+  <div class="body">
+    <div class="search"><svg><use href="#i-search"/></svg><input placeholder="Số TB, tên, tờ.thửa"></div>
+    <div class="chips">
+      <span class="chip on">Tất cả<b>97</b></span><span class="chip">Đang làm<b>3</b></span><span class="chip">Xong<b>12</b></span><span class="chip">Hoãn<b>1</b></span><span class="chip">Lỗi<b>0</b></span>
+    </div>
+    <div class="card list">
+      <div class="item"><span class="no">944</span><span class="nm">Lê Văn Cường<small>3 thửa · 22:24</small></span><span class="mini"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></span></div>
+      <div class="item"><span class="no">945</span><span class="nm">Phạm Thị Dung<small>1 thửa · GCN biến động</small></span><span class="mini"><i class="a"></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="item"><span class="no">946</span><span class="nm">Hoàng Văn Em<small>5 thửa · 22:18</small></span><span class="mini"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></span></div>
+      <div class="item"><span class="no">947</span><span class="nm">Trần Thị Bình<small>3 thửa · 22:19</small></span><span class="mini"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></span></div>
+      <div class="item cur"><span class="no">948</span><span class="nm">Nguyễn Văn An<small>14 thửa · Nhập đơn</small></span><span class="mini"><i class="d"></i><i class="n"></i><i></i><i></i><i></i></span></div>
+      <div class="item"><span class="no">949</span><span class="nm">Đỗ Thị Giang<small>2 thửa · Chờ duyệt</small></span><span class="mini"><i class="d"></i><i class="d"></i><i class="n"></i><i></i><i></i></span></div>
+      <div class="item"><span class="no">950</span><span class="nm">Vũ Văn Hải<small>4 thửa</small></span><span class="mini"><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="item"><span class="no">951</span><span class="nm">Bùi Thị Khuê<small>1 thửa</small></span><span class="mini"><i></i><i></i><i></i><i></i><i></i></span></div>
+    </div>
+  </div>
+  <div class="foot">
+    <div class="tools"><button class="btn"><svg><use href="#i-up"/></svg>Nạp Excel</button><button class="btn"><svg><use href="#i-dl"/></svg>Xuất tiến độ</button></div>
+  </div>
+  <div class="nav">
+    <button><span class="ic"><svg><use href="#i-doc"/></svg></span>Hồ sơ</button>
+    <button class="on"><span class="ic"><svg><use href="#i-list"/></svg></span>Danh sách</button>
+    <button><span class="ic"><svg><use href="#i-clip"/></svg></span>Tệp</button>
+    <button><span class="ic"><svg><use href="#i-gear"/></svg></span>Cài đặt</button>
+  </div>
+</div>
+</section>
+
+<!-- ============ 5. Tệp ============ -->
+<section class="shot">
+<h2>5 · Tệp – PDF chờ đính kèm</h2>
+<div class="sp">
+  <div class="top"><span class="name">Tệp</span><span class="pill idle">182 tệp · 96 MB</span></div>
+  <div class="body">
+    <div class="drop"><svg><use href="#i-up"/></svg><b>Thả thư mục PDF</b></div>
+    <div class="card list">
+      <div class="frow"><span class="no">947</span><span>Trần Thị Bình</span><span class="tag sent">DDK</span><span class="tag sent">TBXN</span></div>
+      <div class="frow"><span class="no">948</span><span>Nguyễn Văn An</span><span class="tag">DDK</span><span class="tag">TBXN</span></div>
+      <div class="frow"><span class="no">949</span><span>Đỗ Thị Giang</span><span class="tag">DDK</span><span class="tag">TBXN</span></div>
+      <div class="frow"><span class="no">950</span><span>Vũ Văn Hải</span><span class="tag">DDK</span><span class="tag miss">TBXN</span></div>
+      <div class="frow"><span class="no">951</span><span>Bùi Thị Khuê</span><span class="tag">DDK</span><span class="tag">TBXN</span></div>
+      <div class="frow"><span class="no">952</span><span>Ngô Văn Long</span><span class="tag">DDK</span><span class="tag">TBXN</span></div>
+      <div class="frow"><span class="no">953</span><span>Đặng Thị Mai</span><span class="tag">DDK</span><span class="tag">TBXN</span></div>
+    </div>
+  </div>
+  <div class="nav">
+    <button><span class="ic"><svg><use href="#i-doc"/></svg></span>Hồ sơ</button>
+    <button><span class="ic"><svg><use href="#i-list"/></svg></span>Danh sách</button>
+    <button class="on"><span class="ic"><svg><use href="#i-clip"/></svg><span class="badge">1</span></span>Tệp</button>
+    <button><span class="ic"><svg><use href="#i-gear"/></svg></span>Cài đặt</button>
+  </div>
+</div>
+</section>
+
+<!-- ============ 6. Cài đặt (nền tối) ============ -->
+<section class="shot">
+<h2>6 · Cài đặt – nền tối, vai trò Lãnh đạo</h2>
+<div class="sp dark">
+  <div class="top"><span class="name">Cài đặt</span><span class="seg"><button>Chuyên viên</button><button class="on">Lãnh đạo</button></span></div>
+  <div class="body">
+    <div class="card grp">
+      <h3>Địa bàn</h3>
+      <div class="set"><span class="lb">Xã / phường</span><span class="val">Lục Nam · 07444</span></div>
+    </div>
+    <div class="card grp">
+      <h3>Tài khoản nhận</h3>
+      <div class="set"><span class="lb">Chuyên viên</span><input type="text" value="bgi.•••••_lucnam"></div>
+      <div class="set"><span class="lb">Lãnh đạo</span><input type="text" value="bgi.•••••_lucnam"></div>
+      <div class="set"><span class="lb">Bước 4</span><input type="text" value="bgi.•••••_lucnam"></div>
+    </div>
+    <div class="card grp">
+      <h3>Tự động</h3>
+      <div class="set"><span class="lb">Tốc độ</span><span class="seg"><button>Nhanh</button><button class="on">Vừa</button><button>Chậm</button></span></div>
+      <div class="set"><span class="lb">Tự sang TB sau</span><span class="sw on"><i></i></span></div>
+      <div class="set"><span class="lb">Tự Kết ISO</span><span class="sw"><i></i></span></div>
+      <div class="set"><span class="lb">Dừng trước Thực thi</span><span class="sw"><i></i></span></div>
+      <div class="set"><span class="lb">Tiếng báo</span><span class="sw on"><i></i></span></div>
+    </div>
+    <div class="card grp">
+      <h3>Dữ liệu</h3>
+      <div class="set"><span class="lb">Sao lưu</span><span class="val">04/12 21:41</span><span class="chev"><svg><use href="#i-right"/></svg></span></div>
+      <div class="set"><span class="lb">Khôi phục</span><span class="chev"><svg><use href="#i-right"/></svg></span></div>
+      <div class="set"><span class="lb">Ghi thao tác</span><span class="sw"><i></i></span></div>
+    </div>
+  </div>
+  <div class="nav">
+    <button><span class="ic"><svg><use href="#i-doc"/></svg></span>Hồ sơ</button>
+    <button><span class="ic"><svg><use href="#i-list"/></svg></span>Danh sách</button>
+    <button><span class="ic"><svg><use href="#i-clip"/></svg></span>Tệp</button>
+    <button class="on"><span class="ic"><svg><use href="#i-gear"/></svg></span>Cài đặt</button>
+  </div>
+</div>
+</section>
+
+</div>
+</body>
+</html>
