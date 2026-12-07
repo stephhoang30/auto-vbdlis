@@ -433,34 +433,38 @@
 
   // --- thửa ONT+CLN (Lục Nam, người dùng 05/12): tổng > 360 m² → MĐSD dòng 1 ONT 360 m², bấm Thêm → dòng 2 CLN phần còn lại;
   // tổng ≤ 360 m² → cả thửa ONT, không có CLN. Dữ liệu (đơn, TBXN, phân khai) chỉ có tổng diện tích.
+  // ODT+CLN (TDP Thân, đất thị trấn Đồi Ngô cũ, người dùng 07/12): cùng luật 360 m², dòng 1 là ODT.
   // Chỉ dùng khai báo function (không const): thuaMdsd gọi tới lúc bảng vừa dựng, trước khi đoạn này chạy.
   function brOntClnTach(t) {
     const m = String((t && t.mdsd) || '').trim();
-    if (!/^(ONT\s*[+,/;&]\s*CLN|CLN\s*[+,/;&]\s*ONT)$/i.test(m)) return null;
+    const k = m.match(/^(?:(ONT|ODT)\s*[+,/;&]\s*CLN|CLN\s*[+,/;&]\s*(ONT|ODT))$/i);
+    if (!k) return null;
+    const datO = (k[1] || k[2]).toUpperCase();
     const a = normArea(t.dienTich);
     if (a.err || !a.v) return null;
     const tong = parseFloat(a.v);
-    if (!(tong > 360)) return { tong: a.v, ont: a.v, cln: '' };
-    return { tong: a.v, ont: '360', cln: String(Math.round((tong - 360) * 100) / 100) };
+    if (!(tong > 360)) return { datO, tong: a.v, ont: a.v, cln: '' };
+    return { datO, tong: a.v, ont: '360', cln: String(Math.round((tong - 360) * 100) / 100) };
   }
-  // mã MĐSD để đối chiếu với đơn: ≤ 360 m² chỉ còn ONT
+  // mã MĐSD để đối chiếu với đơn: ≤ 360 m² chỉ còn ONT / ODT
   function brMdsdNP(t, m) {
     const x = brOntClnTach(t);
-    return x && !x.cln ? 'ONT' : m;
+    return x && !x.cln ? x.datO : m;
   }
   // mã bộ điền chọn ở ô MĐSD cấp giấy của dòng 1 (ô chỉ chọn được một mã)
   function brMdsdDien(t) {
     const m = thuaMdsd(t);
-    return isNP() && brOntClnTach(t) ? 'ONT' : m;
+    const x = isNP() ? brOntClnTach(t) : null;
+    return x ? x.datO : m;
   }
-  // cửa sổ thửa đã điền xong dòng 1 (ONT, cả diện tích) → sửa dòng 1 còn 360 m², thêm dòng 2 CLN (np-lib B_ontCln, chạy trong trang)
+  // cửa sổ thửa đã điền xong dòng 1 (ONT/ODT, cả diện tích) → sửa dòng 1 còn 360 m², thêm dòng 2 CLN (np-lib B_ontCln, chạy trong trang)
   async function brOntCln(t, cur, batBuoc = true) {
     const x = isNP() ? brOntClnTach(t) : null;
     if (!x || !x.cln) return;
-    cur.wait(`MĐSD: ONT ${x.ont} m² dòng 1, thêm CLN ${x.cln} m² dòng 2…`);
-    const args = { tong: x.tong, ont: x.ont, cln: x.cln, thoiHan: XD().thoiHan, nguonGoc: XD().nguonGoc, batBuoc };
+    cur.wait(`MĐSD: ${x.datO} ${x.ont} m² dòng 1, thêm CLN ${x.cln} m² dòng 2…`);
+    const args = { datO: x.datO, tong: x.tong, ont: x.ont, cln: x.cln, thoiHan: XD().thoiHan, nguonGoc: XD().nguonGoc, batBuoc };
     const r = await send({ type: 'vbdlis-ln-np-lib', step: 'B_ontCln', args });
-    if (!r || !r.ok) throw new Error('MĐSD ONT+CLN: ' + ((r && r.error) || 'không chạy được'));
+    if (!r || !r.ok) throw new Error(`MĐSD ${x.datO}+CLN: ` + ((r && r.error) || 'không chạy được'));
   }
 
   // --- lý do tạm hoãn ngắn, đúng chỗ lỗi (người dùng 05/12: “báo lỗi nội dung phải ngắn gọn chính xác, đúng điểm lỗi”, không icon,

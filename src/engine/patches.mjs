@@ -147,6 +147,7 @@ export const patches = [
     // Thửa ONT+CLN (người dùng 05/12): bản cũ đưa nguyên “ONT+CLN” vào ô MĐSD cấp giấy (chỉ có ONT, CLN riêng) → không chọn được, TB tạm hoãn.
     // Nay bộ điền chọn ONT cho dòng 1; tổng > 360 m² thì bước np-lib B_ontCln sửa dòng 1 còn 360 m² và thêm dòng 2 CLN phần còn lại
     // (cả ở cửa sổ thửa lúc Tiếp nhận nếu cửa sổ đó có khung Mục đích sử dụng); ≤ 360 m² thì cả thửa ONT. Hàm brOntCln… ở bridge.js.
+    // ODT+CLN (TDP Thân, 07/12) cùng luật, dòng 1 là ODT.
     apply(src) {
       src = replaceExact(
         src,
@@ -256,7 +257,7 @@ const HET_THUA = `      // (bản vá het-thua) đơn không có thửa nào →
       }
 `;
 
-// Bước np-lib B_ontCln (chèn vào STEPS). a: { tong, ont, cln, thoiHan, nguonGoc, batBuoc }
+// Bước np-lib B_ontCln (chèn vào STEPS). a: { datO, tong, ont, cln, thoiHan, nguonGoc, batBuoc }; datO = mã đất ở dòng 1 (ONT, ODT – 07/12), `ont` = diện tích dòng 1
 const NP_ONT_CLN = `    async B_ontCln(a, log) {
       const pm = qa('.modal').filter(vis).filter((m) => q('.form-mucdichsudung', m)).pop();
       if (!pm) {
@@ -265,14 +266,15 @@ const NP_ONT_CLN = `    async B_ontCln(a, log) {
         return { skipped: true };
       }
       const fs = q('.form-mucdichsudung', pm);
+      const ma = a.datO || 'ONT';
       const sels = () => qa('select[name="loaiMucDichSuDungId"]', fs);
       const rowOf = (s) => s.closest('.item-duplicate');
       const s1 = must(sels()[0], 'MĐSD dòng 1');
-      if (s1.value !== 'ONT') await sel2(s1, 'ONT');
+      if (s1.value !== ma) await sel2(s1, ma);
       const r1 = rowOf(s1);
       const d1 = qa('input[name="dienTich"]', r1);
-      await fill(must(d1[0], 'Diện tích MĐSD dòng 1'), a.ont, { numeric: true, label: 'Diện tích ONT' });
-      if (d1[1]) await fill(d1[1], a.ont, { numeric: true, label: 'Diện tích nguồn gốc ONT' });
+      await fill(must(d1[0], 'Diện tích MĐSD dòng 1'), a.ont, { numeric: true, label: 'Diện tích ' + ma });
+      if (d1[1]) await fill(d1[1], a.ont, { numeric: true, label: 'Diện tích nguồn gốc ' + ma });
       await sleep(300);
       if (sels().length < 2) {
         const fw = q(':scope > .form-wrapper', r1);
@@ -305,7 +307,7 @@ const NP_ONT_CLN = `    async B_ontCln(a, log) {
       const errs = [];
       const [x1, x2] = sels();
       if (sels().length !== 2) errs.push('có ' + sels().length + ' dòng MĐSD');
-      if (x1.value !== 'ONT') errs.push('dòng 1 là ' + x1.value);
+      if (x1.value !== ma) errs.push('dòng 1 là ' + x1.value);
       if (!x2 || x2.value !== 'CLN') errs.push('dòng 2 là ' + (x2 ? x2.value : 'trống'));
       if (!sameVal(d1[0], a.ont, true)) errs.push('DT dòng 1 "' + d1[0].value + '"');
       if (!sameVal(d2[0], a.cln, true)) errs.push('DT dòng 2 "' + d2[0].value + '"');
@@ -314,9 +316,9 @@ const NP_ONT_CLN = `    async B_ontCln(a, log) {
       const dtThua = qa('input[name="dienTich"]', pm).find((x) => !fs.contains(x));
       if (a.tong && dtThua && !sameVal(dtThua, a.tong, true)) errs.push('DT thửa "' + dtThua.value + '"');
       if (th && a.thoiHan && norm(th.value) !== norm(a.thoiHan)) errs.push('thời hạn dòng 2 "' + th.value + '"');
-      if (errs.length) throw new Error('MĐSD ONT+CLN chưa đúng: ' + errs.join(', '));
-      log.push('MĐSD: ONT ' + a.ont + ' m² (STT 1) + CLN ' + a.cln + ' m² (STT 2)');
-      return { ont: a.ont, cln: a.cln };
+      if (errs.length) throw new Error('MĐSD ' + ma + '+CLN chưa đúng: ' + errs.join(', '));
+      log.push('MĐSD: ' + ma + ' ' + a.ont + ' m² (STT 1) + CLN ' + a.cln + ' m² (STT 2)');
+      return { datO: ma, ont: a.ont, cln: a.cln };
     },
 
 `;
@@ -350,7 +352,7 @@ export const npLibPatches = [
   },
   {
     name: 'np-ont-cln',
-    // Thửa ONT+CLN > 360 m² (người dùng 05/12): cửa sổ “Thông tin thửa đất” › Mục đích sử dụng. Bộ điền đã chọn ONT dòng 1 với cả diện tích.
+    // Thửa ONT+CLN / ODT+CLN > 360 m² (người dùng 05/12, 07/12): cửa sổ “Thông tin thửa đất” › Mục đích sử dụng. Bộ điền đã chọn ONT (ODT) dòng 1 với cả diện tích.
     // Bước này: dòng 1 còn 360 m² (cả Diện tích của Nguồn gốc dòng 1), bấm nút Thêm (+) của dòng 1 (nút chỉ hiện và chỉ ăn khi dòng đang được chọn,
     // trang không cho thêm khi dòng 1 còn trống) → dòng 2 (Số thứ tự 2 trang tự đánh): CLN, phần còn lại, thời hạn + nguồn gốc của đất nông nghiệp.
     apply: (src) =>
