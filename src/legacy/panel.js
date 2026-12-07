@@ -10422,8 +10422,20 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       await sleep(500);
     }
   }
-  // bộ thửa của hồ sơ: theo Mã đơn (giống tên file quét); không đọc được thì theo cây
-  const dosPairs = (info) => (info.maPairs.length ? info.maPairs : info.treePairs);
+  // bộ thửa của hồ sơ: theo Mã đơn (giống tên file quét); không đọc được thì theo cây.
+  // (07/12, TB 1379) đơn lưu mà không có Mã đơn (Lưu kho hiện “(không có dữ liệu)”, cây “Mã đơn: -/-”): cây có ĐỦ thửa của đơn, còn số biên
+  // nhận và tên file quét Lục Nam chỉ mang thửa đầu → không file nào khớp. Đúng một TB có cùng bộ thửa với cây → lấy bộ thửa theo số biên
+  // nhận của TB đó (như Mã đơn bình thường)
+  const dosPairs = (info) => {
+    if (info.maPairs.length) return info.maPairs;
+    const tp = info.treePairs;
+    if (tp.length) {
+      const hit = S.data.filter((x) => sameSet(uniq((x.thua || []).filter((t) => t && t.soTo && t.soThua).map(thuaKey)), tp));
+      const k = hit.length === 1 ? tbPairs(hit[0]) : [];
+      if (k.length) return k;
+    }
+    return tp;
+  };
   const setNative = (el, v) => {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
@@ -10666,6 +10678,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     } else info = luuKhoInfo(true);
     let pairs = info ? dosPairs(info) : [];
     let ma = (info && info.ma) || '';
+    if (ma && !khPairs(ma)) ma = ''; // “(không có dữ liệu)”: đơn không có Mã đơn – báo theo bộ thửa
     if (!pairs.length && scr === 'hsq') {
       const nums = openDossierNumbers();
       if (nums.length === 1) {
