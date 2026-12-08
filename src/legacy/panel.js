@@ -4681,8 +4681,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           redoBtn()
         );
       }
-      if ((v === 'tn' && s.cv) || (v === 'cv' && s.ld) || (v === 'kq' && s.trk))
+      if ((v === 'tn' && s.cv) || (v === 'cv' && s.ld) || (v === 'kq' && s.trk)) {
+        // (08/12, TB 1220 1221 1257 1285 1286 1288 1291 1295 1623) trang đã báo “Thực thi lệnh thành công” (đã ghi mốc Trả kết quả), mở lại ngay mà
+        // Quy trình còn 5 tác vụ → trước đây tạm hoãn chờ bạn, trong khi VBDLIS đã chuyển (danh sách: TB 1285 StateName TraKetQua): dòng danh sách
+        // bấm vào còn dữ liệu cũ. Như khi còn dấu đang chuyển: đóng, chờ 5 / 15 / 30 giây, tìm lại hồ sơ, mở lại – 3 lần vẫn bước cũ mới hỏi bạn
+        if (v === 'kq' && trkLai < TRK_LAI_MS.length && (await qtReopenTrk())) return;
         throw ask(`TB ${tb.tb} đã ghi nhận chuyển ${F.who} lúc ${fmtTime(s[F.k])} mà Quy trình vẫn hiện bước cũ – bạn kiểm tra trên VBDLIS`, redoBtn(F.k));
+      }
       if (stageOf(tb) === 'chua') markStage(tb.tb, 'tn', 'auto');
       if (v === 'cv' && !s.cv) markStage(tb.tb, 'cv', 'suy'); // Quy trình “Nhập đăng ký” hiện ra = hồ sơ đã sang chuyên viên
       if (v === 'kq') {
@@ -15461,7 +15466,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // cũng qua (máy chủ chậm cập nhật Quy trình). Dấu “đã bấm” còn mới (pending, 30 phút) thì 🤖 chỉ mở hồ sơ soát lại, KHÔNG bấm lại → cho tự làm
   // lại như TB hoãn thường; dấu đã cũ (lần chạy lại có thể bấm lần nữa) hoặc hỏi kiểu khác thì vẫn chờ bạn trả lời
   const HOAN_HOI_KIEM_MS = 25 * 60 * 1000;
-  const hoiKiemLai = (s, now) => !!s.fwd && now - (s.fwd.at || 0) < HOAN_HOI_KIEM_MS;
+  // (08/12) cả TB đã ghi mốc chuyển bước Trả kết quả (trang báo “Thực thi lệnh thành công”), chưa Trả hồ sơ, không còn dấu đang bấm: hỏi bạn vì
+  // Quy trình mở lại còn bước cũ, mà VBDLIS đã chuyển (máy chủ chậm cập nhật) → 🤖 mở hồ sơ soát lại (có mốc rồi nên không bấm Thực thi lần nữa),
+  // trong 6 giờ, tối đa HOAN_LAI_MAX lần
+  const HOAN_TRK_KIEM_MS = 6 * 60 * 60 * 1000;
+  const hoiKiemLai = (s, now) =>
+    (!!s.fwd && now - (s.fwd.at || 0) < HOAN_HOI_KIEM_MS) || (!s.fwd && !!s.trk && !s.tra && now - (+s.trk || 0) < HOAN_TRK_KIEM_MS);
   // vì sao TB tạm hoãn này 🤖 KHÔNG tự làm lại ('' = làm lại được)
   const hoanLaiVi = (s, now) =>
     !s || !s.hoan

@@ -48,6 +48,14 @@ describe('Quy trình còn bảng cũ sau khi chuyển Trả kết quả', () => 
     expect(panel).toMatch(/let trkLai = 0;/);
   });
 
+  it('(08/12) đã ghi mốc chuyển Trả kết quả (trang báo thành công) mà Quy trình còn bước cũ: cũng mở lại tối đa 3 lần trước khi hỏi', () => {
+    const rf = cut("      if ((v === 'tn' && s.cv) || (v === 'cv' && s.ld) || (v === 'kq' && s.trk)) {", "      if (stageOf(tb) === 'chua')");
+    const b = rf.indexOf("if (v === 'kq' && trkLai < TRK_LAI_MS.length && (await qtReopenTrk())) return;");
+    const c = rf.indexOf('throw ask(`TB ${tb.tb} đã ghi nhận chuyển ${F.who}');
+    expect(b).toBeGreaterThan(0);
+    expect(c).toBeGreaterThan(b);
+  });
+
   it('qtReopenTrk: đóng Quy trình, chờ, đánh dấu dòng cũ rồi mới tìm lại hồ sơ ở danh sách', () => {
     const f = cut('    const qtReopenTrk = async () => {', '    const runForward = async (q) => {');
     const close = f.indexOf("act('closeTop', { win: '^quy trinh xu ly' })");

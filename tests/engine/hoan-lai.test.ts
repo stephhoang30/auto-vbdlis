@@ -46,6 +46,16 @@ describe('tự làm lại TB tạm hoãn', () => {
     expect(f({ fwd, hoanLai: 2, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
     expect(f({ fwd, hoan: { at: OLD, by: 'tay', lyDo, ask: 1 } }, NOW)).toBe(false);
   });
+  it('(08/12) đã ghi mốc chuyển Trả kết quả mà Quy trình còn bước cũ (hỏi bạn): tự soát lại trong 6 giờ, tối đa 2 lần', () => {
+    const lyDo = 'Hồ sơ của Quy trình xử lý: đã bấm nhưng chưa rõ kết quả, cần bạn xác nhận';
+    const trk = NOW - 50 * 60 * 1000;
+    expect(f({ ld: 1, kq: 1, trk, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(true);
+    expect(f({ ld: 1, kq: 1, trk, hoanLai: 2, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
+    expect(f({ ld: 1, kq: 1, trk: NOW - 7 * 60 * 60 * 1000, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
+    // đã trả hồ sơ / còn dấu đang bấm cũ (có thể bấm lần nữa) → vẫn chờ bạn
+    expect(f({ ld: 1, trk, tra: NOW, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
+    expect(f({ ld: 1, trk, fwd: { k: 'tra', at: NOW - 40 * 60 * 1000 }, hoan: { at: OLD, by: 'auto', lyDo, ask: 1 } }, NOW)).toBe(false);
+  });
   it('TB đã bấm Lưu hồ sơ mà chưa rõ kết quả: làm lại được (máy tìm ở danh sách trước, không tiếp nhận lại ngay)', () => {
     expect(f({ tnClick: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'hộp báo trống' } }, NOW)).toBe(true);
     expect(f({ tnClick: OLD, hoan: { at: OLD, by: 'auto', lyDo: 'đã bấm Lưu hồ sơ, chưa thấy “Lưu hồ sơ thành công” – kiểm tra trên VBDLIS (hồ sơ có thể đã có)' } }, NOW)).toBe(true);
