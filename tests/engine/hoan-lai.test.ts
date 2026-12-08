@@ -73,6 +73,11 @@ describe('tự làm lại TB tạm hoãn', () => {
     ])
       expect(f({ tn: 1, hoan: { at: OLD, by: 'auto', lyDo } }, NOW)).toBe(false);
   });
+  it('(08/12, TB 1293) bước Cập nhật dữ liệu pháp lý vướng vì trang chưa tải xong → vẫn tự làm lại', () => {
+    const lyDo = 'Tác vụ “Cập nhật dữ liệu pháp lý”: tab “Thông tin sau biến động” chưa hiện dòng “Đơn đăng ký”, chờ trang tải xong rồi bấm lại';
+    expect(f({ tn: 1, ld: 1, hoan: { at: OLD, by: 'auto', lyDo } }, NOW)).toBe(true);
+    expect(f({ tn: 1, ld: 1, hoanLai: 2, hoan: { at: OLD, by: 'auto', lyDo } }, NOW)).toBe(false);
+  });
   it('làm lại như nút Bỏ tạm hoãn; tắt được ở Cài đặt; đánh dấu Chưa làm thì đếm lại từ đầu', () => {
     expect(panel).toMatch(/if \(S\.opts\.tuLaiHoan === false \|\| !userQuiet\(20000\)\) return;/);
     expect(panel).toMatch(/s0\.hoanLai = \(s0\.hoanLai \|\| 0\) \+ 1;[\s\S]{0,420}S\.stage\[id\] = s0;\s*if \(!s0\.ld\) redoSet\(id, true\);/);

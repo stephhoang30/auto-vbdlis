@@ -15459,6 +15459,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const HOAN_LAI_MAX = 2;
   const HOAN_LAI_MS = 2 * 60 * 1000;
   const HOAN_KHONG_LAI = /ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly/;
+  // (08/12, TB 1293) vướng ở bước Cập nhật dữ liệu pháp lý chỉ vì trang chưa tải xong (cây “Thông tin sau biến động” chưa có dòng Đơn đăng ký,
+  // tiện ích chưa bấm gì) – không phải lỗi pháp lý → vẫn tự làm lại
+  const HOAN_CHO_TAI = /cho trang tai xong/;
   // TB đã bấm Lưu hồ sơ mà chưa thấy báo thành công (chưa có mốc tiếp nhận): 🤖 không tiếp nhận lại ngay mà TÌM số biên nhận ở Danh sách hồ sơ thụ lý
   // – có hồ sơ thì làm tiếp, 2 lần tìm chắc chắn không có mới tiếp nhận lại (traGone, dấu tnNgo)
   const luuChuaRo = (s) => !!s && !!s.tnClick && !s.tn;
@@ -15484,7 +15487,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             ? 'không ghi lý do'
             : (s.hoanLai || 0) >= HOAN_LAI_MAX
                 ? `đã tự làm lại ${HOAN_LAI_MAX} lần`
-                : HOAN_KHONG_LAI.test(norm(s.hoan.lyDo || ''))
+                : HOAN_KHONG_LAI.test(norm(s.hoan.lyDo || '')) && !HOAN_CHO_TAI.test(norm(s.hoan.lyDo || ''))
                   ? 'cần bạn xem'
                   : now - (s.hoan.at || 0) < HOAN_LAI_MS
                     ? 'chờ'
