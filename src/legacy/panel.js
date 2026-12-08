@@ -4006,6 +4006,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             unsureNote('don');
             donGuess = tb; // chuyển tiếp sau đó (cùng lần chạy) phải là hồ sơ của đúng TB này
           }
+          // (09/12, TB 1507, 1298) đơn đã Hoàn tất mà Điều kiện cấp giấy về lại “Đủ điều kiện” (trang đổi sau khi tiện ích chọn) → pháp lý báo “chưa đáp
+          // ứng nhóm 1 … không có giấy chứng nhận”: đặt lại ngay trước “Lưu thông tin đăng ký”
+          {
+            const dk2 = buildValues('donDK', tb).dieuKienCapGiay;
+            if (dk2) {
+              cur = step('Kiểm lại Điều kiện cấp giấy');
+              const f2 = mustFill(await fillSec('donDK', { dieuKienCapGiay: dk2 }));
+              cur.ok(f2.results.some((r) => r.changed) ? `trang đã đổi – đặt lại: ${f2.results.map((r) => r.value).join(', ')}` : 'vẫn đúng');
+            }
+          }
           await pressDon('Lưu thông tin đăng ký', 'lt', 'Cập nhật đơn đăng ký thành công');
           S.armed = { tb: String(tb.tb), stage: 'don', at: Date.now(), lech: 0 };
           await pressDon('Hoàn tất', 'don', 'Lưu đơn đăng ký thành công', 'htClick');
@@ -11159,9 +11169,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   //  2) bấm Đồng ý của hộp, chờ hộp đóng; 3) đóng cửa sổ Cập nhật dữ liệu pháp lý (không lưu); 4) Quy trình xử lý mở lại (có khi chậm – chờ tới 15 giây
   //     như lúc tích “Đã xử lý”) thì đóng luôn; 5) hết hộp / cửa sổ → dừng TB này KHÔNG báo lỗi (hoanSkip) – 🤖 làm TB khác; còn hộp / cửa sổ chưa đóng
   //     được → dừng, báo bạn (tiếng) đóng giúp. Luôn ném lỗi (không trả về)
-  async function plHoan(d, ctx, x, c) {
+  // (09/12) d = null, why0 = lý do: 🤖 sửa đơn không được (plSuaDon) – không có hộp để bấm; đóng trước hộp Tra cứu đơn đăng ký, cửa sổ Nhập đơn đăng ký
+  async function plHoan(d, ctx, x, c, why0) {
     const id = String(x.tb);
-    const why = plWhy(d);
+    const why = why0 || plWhy(d);
     const lyDo1 = `Lỗi Cập nhật dữ liệu pháp lý${why ? ': ' + why : ''}`;
     const old = ((S.stage[id] || {}).hoan || {}).lyDo || '';
     markStage(id, 'hoan', 'auto', { lyDo: old && !old.includes('Lỗi Cập nhật dữ liệu pháp lý') ? `${old} · ${lyDo1}` : lyDo1 });
@@ -11169,8 +11180,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       await stageChain;
     } catch (e) {}
     const head = `TB ${esc(x.tb)} – ${esc(whoOf(x))}: trang báo không cập nhật được dữ liệu pháp lý${why ? ` (${esc(why)})` : ''} → đã <b>tạm hoãn</b> (lý do: lỗi)`;
-    setEvt(`⏸ ${head} – tiện ích bấm “Đồng ý”, đóng cửa sổ…`, true);
-    c.wait(`trang báo “Không thể cập nhật dữ liệu pháp lý”${why ? ` (${why})` : ''} – đã tạm hoãn TB ${x.tb}; tiện ích bấm “Đồng ý”, đóng cửa sổ`);
+    const bam = d ? 'tiện ích bấm “Đồng ý”, đóng cửa sổ' : 'tiện ích đóng cửa sổ';
+    setEvt(`⏸ ${head} – ${bam}…`, true);
+    c.wait(`trang báo “Không thể cập nhật dữ liệu pháp lý”${why ? ` (${why})` : ''} – đã tạm hoãn TB ${x.tb}; ${bam}`);
     const alive = () => {
       ctx.stopIf();
       return true;
@@ -11181,33 +11193,25 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     let oops = '';
     try {
       // nút của hộp (hộp vừa vẽ lại → đọc lại hộp)
-      let box = d;
-      if (!box.buttons.some((b) => b.isConnected)) {
-        const d1 = pageDialog();
-        if (d1 && PL_HOAN.test(norm(`${d1.title} ${d1.text}`)) && plSole(d1)) box = d1;
-      }
-      const ok = box.buttons.find((b) => b.isConnected && /^(dong y|ok|dong)$/.test(norm(b.value || b.textContent || '')));
-      if (ok) {
-        ok.click();
-        clicked = true;
+      if (d) {
+        let box = d;
+        if (!box.buttons.some((b) => b.isConnected)) {
+          const d1 = pageDialog();
+          if (d1 && PL_HOAN.test(norm(`${d1.title} ${d1.text}`)) && plSole(d1)) box = d1;
+        }
+        const ok = box.buttons.find((b) => b.isConnected && /^(dong y|ok|dong)$/.test(norm(b.value || b.textContent || '')));
+        if (ok) {
+          ok.click();
+          clicked = true;
+        }
       }
       gone = await waitUntil(() => !pageDialog(), 5000, alive);
       if (gone) {
         const topNow = async () => (await act('modalState')).find((m) => m.open) || null;
+        // 🤖 sửa đơn dở dang: hộp Tra cứu đơn đăng ký, cửa sổ Nhập đơn đăng ký (Đóng – không Lưu, không Hoàn tất)
+        if (!d && (await plCloseDon(alive))) shut.push('Nhập đơn đăng ký');
         // cửa sổ Cập nhật dữ liệu pháp lý: theo tên; tên khác thì theo tên của cửa sổ có nút “Thực hiện” của tác vụ (#btnCapNhatDuLieuPhapLy)
-        if (scanScreen() === 'cndlpl') {
-          const top = await topNow();
-          const k = top ? modalKey(top) : '';
-          const own = visIn('#btnCapNhatDuLieuPhapLy') || visIn('a[href="#paneGiayChungNhanSBD"]');
-          const ownM = own && own.closest('.modal, [role="dialog"]');
-          const win = /^cap nhat du lieu phap ly/.test(k)
-            ? '^cap nhat du lieu phap ly'
-            : k && ownM && titleOf(ownM) === k
-            ? '^' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-            : '';
-          if (win && (await act('closeTop', { win })).some((y) => y.ok) && (await waitUntil(() => scanScreen() !== 'cndlpl', 5000, alive)))
-            shut.push('Cập nhật dữ liệu pháp lý');
-        }
+        if (scanScreen() === 'cndlpl' && (await plCloseWin(alive))) shut.push('Cập nhật dữ liệu pháp lý');
         // Quy trình xử lý: trang mở lại sau khi đóng cửa sổ tác vụ (có khi chậm)
         if (scanScreen() !== 'cndlpl' && !pageDialog()) {
           await waitUntil(() => qtModal() || pageDialog(), 15000, alive);
@@ -11232,7 +11236,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
       oops = String((e && e.message) || e);
     }
-    const still = [pageDialog() && 'hộp báo của trang', scanScreen() === 'cndlpl' && 'cửa sổ Cập nhật dữ liệu pháp lý', qtModal() && 'cửa sổ Quy trình xử lý'].filter(Boolean);
+    const still = [
+      pageDialog() && 'hộp báo của trang',
+      (traCuuWin() || donDsBox()) && 'cửa sổ Nhập đơn đăng ký',
+      scanScreen() === 'cndlpl' && 'cửa sổ Cập nhật dữ liệu pháp lý',
+      qtModal() && 'cửa sổ Quy trình xử lý',
+    ].filter(Boolean);
     const did = [clicked && gone ? 'đã bấm “Đồng ý”' : '', shut.length ? `đã đóng cửa sổ ${shut.join(', ')}` : ''].filter(Boolean).join(', ');
     const msg = `trang báo “Không thể cập nhật dữ liệu pháp lý”${why ? ` (${why})` : ''} → ⏸ đã tạm hoãn TB ${x.tb}${did ? ', ' + did : ''}`;
     if (still.length || oops) {
@@ -11245,6 +11254,215 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     const e = new Error(`${msg}${AUTO() ? ' – 🤖 sang TB khác' : ' – chọn TB khác rồi bấm ▶'}`);
     e.hoanSkip = true;
     throw e;
+  }
+  // đóng cửa sổ Cập nhật dữ liệu pháp lý (không lưu): theo tên; tên khác thì theo tên của cửa sổ có nút “Thực hiện” của tác vụ (#btnCapNhatDuLieuPhapLy)
+  async function plCloseWin(alive) {
+    if (scanScreen() !== 'cndlpl') return true;
+    const top = (await act('modalState')).find((m) => m.open) || null;
+    const k = top ? modalKey(top) : '';
+    const own = visIn('#btnCapNhatDuLieuPhapLy') || visIn('a[href="#paneGiayChungNhanSBD"]');
+    const ownM = own && own.closest('.modal, [role="dialog"]');
+    const win = /^cap nhat du lieu phap ly/.test(k) ? '^cap nhat du lieu phap ly' : k && ownM && titleOf(ownM) === k ? '^' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+    return !!win && (await act('closeTop', { win })).some((y) => y.ok) && (await waitUntil(() => scanScreen() !== 'cndlpl', 5000, alive));
+  }
+  // ----- (09/12, bạn: “Sửa tiện ích” – TB 1507, 1298, 1293) pháp lý không qua vì ĐƠN → 🤖 tự sửa đơn rồi làm lại tác vụ pháp lý MỘT lần -----
+  //  'dk'  hộp “Thông tin đăng ký chưa đáp ứng nhóm 1 – Thửa đất số …: không có giấy chứng nhận”: đơn còn Điều kiện cấp giấy = Đủ điều kiện (trang tự
+  //        đổi lại sau khi tiện ích đã chọn) → đặt lại Điều kiện cấp giấy theo dữ liệu TB
+  //  'roi' tab “Thông tin sau biến động” không có dòng “Đơn đăng ký”, cửa sổ ghi “Biến động: KHÔNG CÓ THÔNG TIN”: Danh sách đăng ký của hồ sơ trống – đơn có
+  //        trên VBDLIS mà không gắn vào hồ sơ → Tra cứu đơn đăng ký theo số giấy tờ của chủ / người nộp, chọn dòng có mã đơn = số biên nhận của TB, Chọn;
+  //        đơn của TB đã có trong danh sách (chưa Hoàn tất) → chỉ Lưu, Hoàn tất
+  // Mỗi TB, mỗi lỗi chỉ sửa MỘT lần (dấu `<TB>|plSua|<lỗi>` trong ✓ từng mục – “Xóa dấu ✓” của TB thì sửa lại được); sửa không được / làm lại vẫn lỗi →
+  // tạm hoãn như cũ (plHoan)
+  const PL_DK = /khong co giay chung nhan/;
+  const plRoi = (t) => /bien dong\s*:?\s*khong co thong tin/.test(String(t || '').replace(/thong tin (truoc |sau )?bien dong/g, ' '));
+  const plSuaKey = (tb, kind) => `${tb}|plSua|${kind}`;
+  const plSuaDuoc = (x, kind) => {
+    if (!x || !AUTO() || !optOn('tuQT') || S.done[plSuaKey(x.tb, kind)]) return false;
+    if (kind !== 'dk') return true;
+    const dk = norm(buildValues('donDK', x).dieuKienCapGiay || '');
+    return !!dk && dk !== '0' && !/^du dieu kien/.test(dk); // dữ liệu TB để “Đủ điều kiện” / không đổi → không có gì để sửa
+  };
+  // hộp Tra cứu đơn đăng ký (id mdlTraCuuDonDangKy-<guid>, trang thật 09/12)
+  const traCuuWin = () => visIn('[id^="mdlTraCuuDonDangKy-"]');
+  // cửa sổ Nhập đơn đăng ký: khối bảng “Danh sách đăng ký” (cột Đại diện khai trình) – null khi không thấy
+  function donDsBox() {
+    const w = visIn('#mdlRemoteForm');
+    if (!w) return null;
+    return (
+      [...w.querySelectorAll('.dataTables_wrapper')].find((x) => shownEl(x) && /dai dien khai trinh/.test(norm(x.textContent))) ||
+      [...w.querySelectorAll('table')].find((t) => shownEl(t) && /dai dien khai trinh/.test(norm(t.textContent))) ||
+      null
+    );
+  }
+  // dòng đơn của một bảng (có mã đơn KH…) kèm mã đơn
+  const donRowsIn = (box) =>
+    box
+      ? [...box.querySelectorAll('tbody tr')]
+          .map((tr) => ({ tr, ma: ((/KH\s*2959\.\d{5}\.[\d.\-]+/i.exec(khText(tr)) || [''])[0] || '').replace(/[.\-]+$/, '') }))
+          .filter((r) => r.ma)
+      : [];
+  // đóng hộp Tra cứu đơn đăng ký, cửa sổ Nhập đơn đăng ký (nút Đóng – không lưu). true khi đã đóng được cửa sổ đơn
+  async function plCloseDon(alive) {
+    const tc = traCuuWin();
+    if (tc) {
+      const b = [...tc.querySelectorAll('button, a.btn')].filter((x) => shownEl(x) && btnText(x) === 'dong').pop();
+      if (b) {
+        clickPage(b);
+        await waitUntil(() => !traCuuWin(), 5000, alive);
+      }
+    }
+    const top = (await act('modalState')).find((m) => m.open) || null;
+    if (!top || !DON_MODAL.test(modalKey(top))) return false;
+    if (!(await act('clickBtn', { texts: ['Đóng'], inModal: true, win: DON_WIN_SRC })).some((r) => r.ok)) return false;
+    return waitUntil(() => !donDsBox() && !pageDialog(), 8000, alive);
+  }
+  // sửa đơn. Xong → trả về, đang ở cửa sổ Quy trình xử lý (chỗ gọi làm lại tác vụ pháp lý); không sửa được → ném lỗi có .plSuaHong
+  async function plSuaDon(kind, d, ctx, x) {
+    const { step, stopIf } = ctx;
+    const alive = () => {
+      stopIf();
+      return true;
+    };
+    const hong = (m) => Object.assign(new Error(m), { plSuaHong: true });
+    const topNow = async () => (await act('modalState')).find((m) => m.open) || null;
+    S.done[plSuaKey(x.tb, kind)] = Date.now(); // ghi TRƯỚC mọi cú bấm – trang tải lại giữa chừng thì lần sau không sửa lại
+    saveDone();
+    const what = kind === 'dk' ? 'đơn còn “Đủ điều kiện cấp giấy”' : 'đơn không gắn vào hồ sơ';
+    let c = step(`Sửa đơn TB ${x.tb} (${what})`);
+    // 1) hộp báo lỗi → Đồng ý; đóng cửa sổ pháp lý (không lưu) → Quy trình xử lý
+    if (d) {
+      const ok = d.buttons.find((b) => b.isConnected && /^(dong y|ok|dong)$/.test(norm(b.value || b.textContent || '')));
+      if (ok) ok.click();
+    }
+    if (!(await waitUntil(() => !pageDialog(), 5000, alive))) throw hong('hộp báo của trang chưa đóng');
+    if (!(await plCloseWin(alive))) throw hong('chưa đóng được cửa sổ Cập nhật dữ liệu pháp lý');
+    if (!(await waitUntil(() => qtModal() && !pageDialog(), 15000, alive))) throw hong('chưa thấy cửa sổ Quy trình xử lý');
+    await sleep(600);
+    // 2) Nhập đăng ký (Xử lý tác vụ) → cửa sổ Nhập đơn đăng ký, chờ bảng Danh sách đăng ký
+    const link = qtTaskLink('NhapDangKy', 'Nhập đăng ký');
+    if (!link) throw hong('không thấy nút “Xử lý tác vụ” của Nhập đăng ký');
+    clickPage(link);
+    let open = false;
+    for (let i = 0; i < 50 && !open; i++) {
+      stopIf();
+      await sleep(400);
+      const tp = await topNow();
+      open = !!tp && DON_MODAL.test(modalKey(tp));
+    }
+    if (!open || !(await waitUntil(() => donDsBox(), 20000, alive))) throw hong('chưa thấy cửa sổ Nhập đơn đăng ký');
+    await sleep(2500); // trang tải đơn của hồ sơ vào danh sách, ô Điều kiện cấp giấy
+    const mine = (r) => tbOfSo(r.ma).list.includes(x);
+    // 3) 'roi': đơn chưa có trong danh sách → Tra cứu đơn đăng ký theo số giấy tờ → Chọn
+    if (kind === 'roi') {
+      const rows = donRowsIn(donDsBox());
+      if (rows.some((r) => !mine(r))) throw hong('Danh sách đăng ký của hồ sơ có đơn của hồ sơ khác');
+      if (!rows.length) {
+        c.ok('cửa sổ Nhập đơn đăng ký – danh sách đăng ký trống');
+        c = step('Sửa đơn: Tra cứu đơn đăng ký theo số giấy tờ, Chọn');
+        const w = visIn('#mdlRemoteForm');
+        const tl = w && [...w.querySelectorAll('a, button')].find((b) => shownEl(b) && btnText(b) === 'tra cuu don dang ky');
+        if (!tl) throw hong('không thấy nút “Tra cứu đơn đăng ký”');
+        clickPage(tl);
+        if (!(await waitUntil(() => traCuuWin() && traCuuWin().querySelector('input[name="soGiayTo"]'), 15000, alive))) throw hong('hộp Tra cứu đơn đăng ký chưa mở');
+        await sleep(800);
+        const gts = uniq([...(x.chu || []).map((p) => digitsOf(p.soGiayTo)), digitsOf((x.nguoiNop || {}).soGiayTo)].filter((v) => v.length >= 9));
+        let hit = null;
+        for (const gt of gts) {
+          const tc = traCuuWin();
+          if (!tc) break;
+          for (const n of ['maDon', 'hoTen', 'soGiayTo', 'soThuTuThua', 'soHieuToBanDo']) {
+            const el = tc.querySelector(`input[name="${n}"]`);
+            if (!el) continue;
+            el.value = n === 'soGiayTo' ? gt : '';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          const go = [...tc.querySelectorAll('button, a')].find((b) => shownEl(b) && b.querySelector('.fa-search'));
+          if (!go) throw hong('không thấy nút tìm của hộp Tra cứu đơn đăng ký');
+          const res = () => [...tc.querySelectorAll('.dataTables_wrapper, table')].find((t) => /dang ky id/.test(norm(t.textContent)));
+          const before = res() ? norm(res().textContent) : '';
+          const proc = () => [...tc.querySelectorAll('.dataTables_processing')].some(shownEl);
+          clickPage(go);
+          // chờ bảng kết quả đổi (lần tìm sau có thể ra y như lần trước → hết 8 giây vẫn đọc), chờ hết “đang xử lý”
+          await waitUntil(() => res() && norm(res().textContent) !== before, 8000, alive);
+          await waitUntil(() => !proc(), 10000, alive);
+          await sleep(1200);
+          const found = donRowsIn(res()).filter(mine);
+          if (found.length === 1) {
+            hit = found[0];
+            break;
+          }
+        }
+        if (!hit) throw hong('Tra cứu đơn đăng ký theo số giấy tờ không ra đúng một đơn của TB');
+        const cell = hit.tr.querySelector('td:nth-child(2)') || hit.tr.querySelector('td');
+        clickPage(cell);
+        await sleep(800);
+        const tc = traCuuWin();
+        const chon = tc && [...tc.querySelectorAll('button, a.btn')].find((b) => shownEl(b) && btnText(b) === 'chon');
+        if (!chon) throw hong('không thấy nút “Chọn” của hộp Tra cứu đơn đăng ký');
+        clickPage(chon);
+        if (!(await waitUntil(() => !traCuuWin() && donRowsIn(donDsBox()).some(mine), 20000, alive))) throw hong('bấm “Chọn” rồi mà danh sách đăng ký chưa có đơn của TB');
+        await sleep(2000);
+        c.ok(`đã chọn đơn ${hit.ma}`);
+      } else c.ok('đơn của TB đã có trong danh sách đăng ký – Lưu, Hoàn tất lại');
+    } else c.ok('cửa sổ Nhập đơn đăng ký');
+    // 4) Điều kiện cấp giấy theo dữ liệu TB
+    {
+      c = step('Sửa đơn: Điều kiện cấp giấy');
+      const dv = buildValues('donDK', x);
+      if (dv.dieuKienCapGiay) {
+        let f;
+        try {
+          f = mustFill(await fillSec('donDK', { dieuKienCapGiay: dv.dieuKienCapGiay }));
+        } catch (e) {
+          throw hong(`không đặt được Điều kiện cấp giấy (${e.message})`);
+        }
+        c.ok(f.results.map((r) => `${r.name}: ${r.value}${r.changed ? ' (đã đổi)' : ''}`).join(', '));
+      } else c.skip('dữ liệu TB không đổi Điều kiện cấp giấy');
+    }
+    // 5) Lưu thông tin đăng ký, Hoàn tất (chờ câu thành công như lúc nhập đơn; hộp hỏi đã biết thì trả lời, hộp khác → không sửa được)
+    const press = async (label, stage, okSay) => {
+      c = step(`Sửa đơn: bấm “${label}”`);
+      const t0 = Date.now();
+      if (stage === 'don') S.armed = { tb: String(x.tb), stage: 'don', at: t0, lech: 0 }; // câu “Lưu đơn đăng ký thành công” là của TB này
+      const rs = await act('clickBtn', { texts: [label], inModal: true, win: DON_WIN_SRC });
+      if (!rs.some((r) => r.ok)) throw hong(`không bấm được “${label}”`);
+      for (;;) {
+        stopIf();
+        if ((S.lastMsg[stage] || 0) > t0) break;
+        const pd = pageDialog();
+        if (pd) {
+          if (!(await act('answerDialog', { rules: AUTO_DIALOGS, learned: [] })).some((r) => r.ok)) throw hong(`sau “${label}” trang hiện hộp “${pd.title || 'thông báo'}”`);
+          await sleep(900);
+        }
+        if (Date.now() - t0 > 90000) throw hong(`đã bấm “${label}” mà 90 giây chưa thấy “${okSay}”`);
+        await sleep(500);
+      }
+      c.ok(`trang báo “${okSay}”`);
+    };
+    await press('Lưu thông tin đăng ký', 'lt', 'Cập nhật đơn đăng ký thành công');
+    await press('Hoàn tất', 'don', 'Lưu đơn đăng ký thành công');
+    // 6) Đóng cửa sổ đơn → Quy trình xử lý; ô “Đã xử lý” của Nhập đăng ký
+    c = step('Sửa đơn: Đóng cửa sổ đơn, về Quy trình xử lý');
+    await sleep(1500);
+    {
+      const tp = await topNow();
+      if (tp && DON_MODAL.test(modalKey(tp)) && !(await act('clickBtn', { texts: ['Đóng'], inModal: true, win: DON_WIN_SRC })).some((r) => r.ok))
+        throw hong('không bấm được “Đóng” của cửa sổ đơn');
+    }
+    let qtTop = false;
+    for (let k = 0; k < 40 && !qtTop; k++) {
+      stopIf();
+      await sleep(500);
+      const tp = await topNow();
+      qtTop = !!tp && /^quy trinh xu ly\b/.test(modalKey(tp)) && !!qtModal() && !pageDialog();
+    }
+    if (!qtTop) throw hong('Hoàn tất xong mà chưa về cửa sổ Quy trình xử lý');
+    let nd = qtTaskCheck('NhapDangKy');
+    if (nd && !nd.checked) await waitUntil(() => (nd = qtTaskCheck('NhapDangKy') || nd).checked, 15000, alive);
+    if (nd && !nd.checked) await tickTask('NhapDangKy', alive);
+    c.ok('về cửa sổ Quy trình xử lý – làm lại tác vụ “Cập nhật dữ liệu pháp lý”');
+    setEvt(`🔧 TB ${esc(x.tb)} – ${esc(whoOf(x))}: pháp lý không qua (${esc(what)}) – 🤖 đã sửa đơn (Lưu thông tin đăng ký, Hoàn tất), làm lại pháp lý.`);
   }
   // hộp “Tập tin … chưa được ký số! Vui lòng ký số tập tin trước khi đính kèm!” ở cửa sổ Hồ sơ quét (bạn yêu cầu 24/11, ảnh trang thật):
   // bấm Đồng ý → Thoát cửa sổ Hồ sơ quét (không lưu) → ⏸ tạm hoãn TB, lý do là lỗi (chữ chung: loại tập tin DDK / TBXN – không chép tên tập tin)
@@ -11320,6 +11538,18 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       return true;
     };
     let c = step('Tác vụ “Cập nhật dữ liệu pháp lý”');
+    // (09/12) pháp lý không qua vì đơn → 🤖 sửa đơn (plSuaDon) rồi làm lại tác vụ này; sửa không được → tạm hoãn TB như cũ
+    const plSua = async (kind, d, x) => {
+      c.wait(kind === 'dk' ? 'trang báo đơn chưa đáp ứng nhóm 1 (không có giấy chứng nhận) – 🤖 sửa đơn rồi làm lại' : 'đơn không gắn vào hồ sơ – 🤖 sửa đơn rồi làm lại');
+      try {
+        await plSuaDon(kind, d, ctx, x);
+      } catch (e) {
+        if (S.stopReq || !e.plSuaHong) throw e;
+        const why = `${kind === 'dk' ? 'thông tin đăng ký chưa đáp ứng nhóm 1 – không có giấy chứng nhận' : 'đơn không gắn vào hồ sơ'}; 🤖 sửa đơn không được: ${e.message}`;
+        await plHoan(null, ctx, x, c, why);
+      }
+      return runTask2(ctx);
+    };
     {
       // (soát 24/11) đã bấm “Thực hiện” cho đúng hồ sơ này và trang đã báo “Cập nhật dữ liệu pháp lý thành công” (Quy trình mở lại chậm nên chưa tích
       // được) → KHÔNG bấm lại – chỉ tích “Đã xử lý”
@@ -11356,8 +11586,15 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       [...document.querySelectorAll('#treeGiayChungNhanSBD a.jstree-anchor, #paneGiayChungNhanSBD a.jstree-anchor')].filter(
         (x) => shownEl(x) && /^don dang ky\b/.test(norm(x.textContent))
       );
-    if (!(await waitUntil(() => donNodes().length && !document.querySelector('#treeGiayChungNhanSBD .jstree-loading'), 20000, alive)))
+    if (!(await waitUntil(() => donNodes().length && !document.querySelector('#treeGiayChungNhanSBD .jstree-loading'), 20000, alive))) {
+      // (09/12, TB 1293) cây đã tải xong mà không có đơn, cửa sổ ghi “Biến động: KHÔNG CÓ THÔNG TIN” → đơn không gắn vào hồ sơ: 🤖 sửa đơn rồi làm lại
+      const own = visIn('#btnCapNhatDuLieuPhapLy') || tab;
+      const win = own && own.closest('.modal, [role="dialog"]');
+      const hr = ctx.known && ctx.known() ? ctx.curTb() : null;
+      if (hr && !donNodes().length && !document.querySelector('#treeGiayChungNhanSBD .jstree-loading') && plRoi(norm(win ? win.textContent : '')) && plSuaDuoc(hr, 'roi'))
+        return plSua('roi', null, hr);
       throw new Error('tab “Thông tin sau biến động” chưa hiện dòng “Đơn đăng ký” – chờ trang tải xong rồi bấm lại');
+    }
     const nodes = donNodes();
     const maOf = (x) => {
       const m = /KH\s*2959\.\d{5}\.[\d.\-]+/i.exec(x.textContent || '');
@@ -11383,6 +11620,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     // hộp “Không thể cập nhật dữ liệu pháp lý”: hộp chỉ báo + biết chắc TB → plHoan (tạm hoãn, đóng cửa sổ, 🤖 sang TB khác);
     // không thì dừng chờ bạn – KHÔNG chép chữ của hộp (có tên, số giấy tờ của người dân)
     const plBox = async (d) => {
+      // (09/12, TB 1507, 1298) “chưa đáp ứng nhóm 1 … không có giấy chứng nhận”: đơn còn “Đủ điều kiện cấp giấy” → 🤖 sửa đơn rồi làm lại
+      if (hx && plSole(d) && PL_DK.test(norm(`${d.title || ''} ${dlgBody(d)}`)) && plSuaDuoc(hx, 'dk')) return plSua('dk', d, hx);
       if (hx && plSole(d)) await plHoan(d, ctx, hx, c);
       const why = plWhy(d);
       throw ask(
@@ -11408,7 +11647,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     {
       const d0 = pageDialog();
       if (d0) {
-        if (PL_HOAN.test(norm(`${d0.title} ${d0.text}`))) await plBox(d0);
+        if (PL_HOAN.test(norm(`${d0.title} ${d0.text}`))) return plBox(d0);
         throw new Error('trang đang hiện hộp hỏi / thông báo – trả lời xong rồi bấm lại');
       }
     }
@@ -11434,7 +11673,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const bad = /loi|khong thanh cong|that bai|vui long|chua chon|khong the|khong duoc|khong co/.test(t);
         // (24/11 – bạn yêu cầu, ảnh trang thật) “KHÔNG THỂ CẬP NHẬT DỮ LIỆU PHÁP LÝ – Thông tin đăng ký chưa đáp ứng nhóm 1 … không có mã định danh
         // cá nhân” → bấm Đồng ý, đóng cửa sổ, ⏸ tạm hoãn TB này (lý do = lỗi), 🤖 sang TB khác
-        if (bad && PL_HOAN.test(t)) await plBox(d);
+        if (bad && PL_HOAN.test(t)) return plBox(d);
         if (!answered && yes && !bad && (/phap ly|cap nhat/.test(t) || d.text.includes('?'))) {
           c.wait(`trang hỏi “${(d.title || d.text).slice(0, 80)}” – tiện ích bấm “Đồng ý”`);
           yes.click();
