@@ -2642,6 +2642,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // Số vào sổ / Ngày vào sổ, nút Chọn / Đóng) → thửa đã có GCN, là thửa BIẾN ĐỘNG chứ không đăng ký lần đầu: tiện ích tự ⏸ tạm hoãn TB, ghi thửa +
   // GCN vào lý do và danh sách “thửa biến động”, bấm “Đóng” (KHÔNG bấm “Chọn”), đóng cửa sổ thửa không lưu, 🤖 làm TB khác
   const BD_WIN = /^chon giay chung nhan\b.*bien dong/;
+  // (08/12, bạn: “extension hay nhảy nhầm vào chọn gcn biến động, fix lại”) bấm “Đóng” cửa sổ chọn GCN thì VBDLIS hỏi tiếp “Bạn có thật sự muốn bỏ
+  // qua bước chọn giấy chứng nhận thực hiện biến động hay không?” (Đồng ý / Không). Đồng ý chỉ ẩn cửa sổ chọn GCN (bundle.min.js: YES → modal hide),
+  // không đổi hồ sơ → 🤖 bấm Đồng ý; trước đây 🤖 đứng chờ bạn trả lời hộp này
+  const BD_SKIP = { re: 'bo qua buoc chon giay chung nhan', btn: ['Đồng ý', 'Có', 'OK'] };
   const THUA_ANY_WIN = /^(them( moi)? thua dat|thong tin thua dat)\b/;
   // hộp được bấm “Đồng ý” (bạn dặn 23/11, ảnh trang thật: “chỗ đất là đồng ý chứ không phải là bỏ qua”): chữ của hộp có “thửa” (chữ các phần
   // của hộp kiểu jconfirm dính liền nhau – “thong baothua dat…” – nên không đòi dấu cách trước “thửa”; “thuận” không khớp) và
@@ -2757,6 +2761,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     { re: 'cap nhat (lai )?dia chi tai san', btn: 'Đồng ý' },
     { re: 'giay to tuy than da ton tai', btn: 'Đồng ý' },
     ...LK3_DIALOGS,
+    BD_SKIP,
     BLANK_DLG,
   ];
   const DON_WIN_SRC = '^nhap don dang ky\\b';
@@ -4144,6 +4149,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if ((await act('closeTop', { win: BD_WIN.source })).some((y) => y.ok)) {
         await sleep(900);
         shut.push('bấm “Đóng” cửa sổ chọn GCN');
+        // (08/12) VBDLIS hỏi “… bỏ qua bước chọn giấy chứng nhận thực hiện biến động hay không?” → Đồng ý (chỉ ẩn cửa sổ chọn GCN)
+        for (let k = 0; k < 8; k++) {
+          if ((await act('answerDialog', { rules: [BD_SKIP], learned: [] })).some((x) => x.ok)) {
+            await sleep(900);
+            shut.push('Đồng ý bỏ qua bước chọn GCN');
+            break;
+          }
+          if (!(await act('modalState')).some((x) => x.open && BD_WIN.test(modalKey(x)))) break;
+          await sleep(400);
+        }
       }
       let tp = await topNow();
       if (tp && THUA_ANY_WIN.test(modalKey(tp)) && (await act('closeTop', { win: THUA_ANY_WIN.source })).some((y) => y.ok)) {
@@ -6698,6 +6713,23 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         await cvGoBack();
         return;
       }
+      // (08/12) cửa sổ “Chọn giấy chứng nhận thực hiện biến động” đang mở (🤖 thấy lúc rảnh – chữ ký bd:, hoặc bạn bấm ▶): TB của hồ sơ đó có thửa
+      // biến động → ⏸ tạm hoãn, bấm Đóng + Đồng ý bỏ qua bước chọn GCN (KHÔNG bấm Chọn), 🤖 làm TB khác
+      if (top0 && BD_WIN.test(k0)) {
+        let x = fromAuto && fromAuto.startsWith('bd:') ? S.data.find((y) => String(y.tb) === fromAuto.slice(3)) || null : null;
+        if (!x) {
+          const l = tbOfSo(await dossierSo()).list;
+          x = l.length === 1 ? l[0] : null;
+        }
+        if (!x) throw ask('VBDLIS đang mở “Chọn giấy chứng nhận thực hiện biến động” mà tiện ích không đọc được hồ sơ này của TB nào – bạn bấm “Đóng” (không bấm “Chọn”)', '');
+        stage3 = true; // hồ sơ đã lưu: không dời con trỏ tiếp nhận
+        if (x !== tb) setTb(x);
+        tbKnown = true;
+        title = `TB ${tb.tb} – thửa biến động (đã có GCN)`;
+        cur = step('Cửa sổ “Chọn giấy chứng nhận thực hiện biến động”');
+        await bdGuard(tb, '', '', cur);
+        return;
+      }
       // trang vừa chuyển sang Danh sách hồ sơ thụ lý sau khi bạn bấm ▶ cho TB “Đã tiếp nhận” → tìm tiếp TB đó
       if (fromAuto && fromAuto.startsWith('golist:')) {
         const x = S.data.find((y) => String(y.tb) === fromAuto.slice(7));
@@ -7545,6 +7577,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         for (let i = 0; i < 50 && !hv; i++) {
           stopIf();
           await sleep(400);
+          // (08/12) thửa đã có GCN: VBDLIS mở “Chọn giấy chứng nhận thực hiện biến động” ngay sau Lưu hồ sơ – trước đây 🤖 chờ nút “Xử lý hồ sơ”
+          // 20 giây rồi đứng đó chờ bạn → nay ⏸ tạm hoãn TB, bấm Đóng + Đồng ý bỏ qua, 🤖 làm TB khác
+          await bdGuard(tb, '', '', cur);
           hv = !!btnXuLyHoSo() && !(await topNow());
         }
         if (!hv) {
@@ -14636,11 +14671,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // đơn, chủ, thửa, chọn người, Quy trình, Trả hồ sơ
   const CHAIN_WIN = [DON_MODAL, CHU_MODAL, THUA_MODAL, CHOOSER_MODAL, /^quy trinh xu ly\b/, /^tra ho so\b/];
   // cửa sổ của chuỗi mà 🤖 được tự đóng (không lưu) khi rời TB vừa tạm hoãn (chạy liên tục, 24/11) – cửa sổ khác thì không đụng
-  const CV_LEAVE_WIN = [...CHAIN_WIN, /^ket iso\b/, /^cap nhat du lieu phap ly\b/, /^luu kho ho so quet\b/, /^(thong tin )?ho so quet\b/];
+  // (08/12) + cửa sổ chọn GCN biến động (bấm Đóng → Đồng ý bỏ qua: AUTO_DIALOGS)
+  const CV_LEAVE_WIN = [...CHAIN_WIN, /^ket iso\b/, /^cap nhat du lieu phap ly\b/, /^luu kho ho so quet\b/, /^(thong tin )?ho so quet\b/, BD_WIN];
   // cửa sổ của chuỗi chỉ có nút, KHÔNG có ô nhập (Lưu kho hồ sơ quét, Hồ sơ quét, Cập nhật dữ liệu pháp lý) – bộ điền (dialogState) đếm là “hộp”
   // nhưng không phải hộp hỏi / báo của trang (soát 24/11: 🤖 tưởng hộp chưa dạy → đứng im, hoặc dừng chờ bạn bấm ▶). Chỉ số các hộp THẬT của một
   // kết quả dialogState / có hộp thật đang mở không
-  const BOX_WIN = [/^luu kho ho so quet\b/, /^(thong tin )?ho so quet\b/, /^cap nhat du lieu phap ly\b/];
+  // (08/12) cửa sổ chọn GCN biến động (bảng GCN + nút Chọn / Đóng) cũng không phải hộp hỏi – 🤖 xử lý riêng (autoScreen → bd:)
+  const BOX_WIN = [/^luu kho ho so quet\b/, /^(thong tin )?ho so quet\b/, /^cap nhat du lieu phap ly\b/, BD_WIN];
   const realDlgIdx = (x) =>
     x && x.open
       ? pageDialog()
@@ -14825,6 +14862,13 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           S.autoCool = Date.now() + 2500;
           return '';
         }
+        // (08/12) “… bỏ qua bước chọn giấy chứng nhận thực hiện biến động hay không?” (sau khi Đóng cửa sổ chọn GCN) → Đồng ý, làm tiếp
+        const bs = (await act('answerDialog', { rules: [BD_SKIP], learned: [] })).find((x) => x.ok);
+        if (bs) {
+          log0('🤖 trang hỏi bỏ qua bước chọn giấy chứng nhận biến động – đã bấm “Đồng ý” (chỉ đóng cửa sổ chọn GCN), làm tiếp');
+          S.autoCool = Date.now() + 2500;
+          return '';
+        }
         return null;
       }
       return tplSigOf(S.tpl[dlg.keys[i]], (dlg.oids || [])[i] || '', 'tpl');
@@ -14864,6 +14908,18 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const list = tbOfSo(soC).list;
       return list.length === 1 && isWorkTb(list[0].tb) ? list[0] : null;
     };
+    // (08/12) cửa sổ “Chọn giấy chứng nhận thực hiện biến động” đang mở (VBDLIS tự mở ngay sau Lưu hồ sơ khi thửa đã có GCN) – trước đây 🤖 đứng
+    // chờ bạn → TB của hồ sơ đó (theo Số biên nhận; không đọc được thì TB vừa tiếp nhận trong 10 phút): ⏸ tạm hoãn, Đóng, làm TB khác (runAll bd:)
+    if (top && BD_WIN.test(k)) {
+      let x = await curDossierTb();
+      if (!x) {
+        const r = recvTB();
+        const s = r ? S.stage[String(r.tb)] || {} : {};
+        const at = Math.max(Number(s.tnClick) || 0, Number(s.tn) || 0);
+        x = r && Date.now() - at < 10 * 60 * 1000 ? r : null;
+      }
+      return x ? `bd:${x.tb}` : '';
+    }
     if (top && CHOOSER_MODAL.test(k)) {
       // cửa sổ chọn người đang mở (bạn mở / lần chạy trước dừng ở đây) + bạn đã tích “Thực thi” trong mẫu cửa sổ này
       // → 🤖 tự chọn đúng tài khoản trong cài đặt rồi Thực thi (đủ kiểm tra như khi tiện ích tự chuyển tiếp)
