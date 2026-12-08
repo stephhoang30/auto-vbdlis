@@ -424,6 +424,52 @@
   // tên đã có trong danh mục của phường/xã đó (so sau khi bỏ chữ Thôn / TDP… ở đầu) → không được bấm “Thêm tổ dân phố” (sẽ tạo trùng)
   const dmHasTdp = (xaId, core, T) => { const d = dmVal(); return !!(T && xaId && d && Array.isArray(d.toDanPhos) && d.toDanPhos.some((t) => String(t.xaId) === String(xaId) && core(t.tenToDanPho) === T)); };
 
+  // (08/12, người dùng: “ấn lên không load thôn ra, đóng đi mở lại mới hiện”) cửa sổ Thông tin thửa đất / Hộ gia đình dựng các ô chọn lúc mở; lần mở
+  // hỏng thì ô Tổ dân phố chỉ có dòng “--Chọn…--” (MĐSD, Nguồn gốc có khi cũng trống) và trống mãi, mở lại là có. Đếm lựa chọn THẬT (bỏ dòng “--Chọn…--”)
+  const optN = (el) => (el && el.options ? [...el.options].filter((o) => o.value !== '' && o.value !== '0').length : 0);
+  const s2Opt = (el) => { try { const d = J()(el).data('select2'); return (d && d.options && d.options.options) || null; } catch (e) { return null; } };
+  const s2Real = (el) => { const o = s2Opt(el); return o && Array.isArray(o.data) ? o.data.filter((x) => x && x.id !== '' && x.id != null && String(x.id) !== '0').length : 0; };
+  // số tổ dân phố của phường/xã đang chọn theo danh mục trên máy (-1 = không biết)
+  const dmTdpXa = (el) => { const d = dmVal(); const x = xaIdOf(el); return d && Array.isArray(d.toDanPhos) && x ? d.toDanPhos.filter((t) => String(t.xaId) === String(x)).length : -1; };
+  // ô Tổ dân phố đủ: có tổ dân phố thật / ô tìm qua máy chủ (không biết trước) / danh mục ghi phường/xã này không có tổ dân phố nào
+  const tdpFull = (el) => optN(el) > 0 || s2Real(el) > 0 || !!(s2Opt(el) || {}).ajax || dmTdpXa(el) === 0;
+  // tên các danh sách của cửa sổ còn trống ([] = đủ)
+  function listsMissing(m) {
+    const out = [];
+    const td = q('select[name="toDanPhoId"]', m);
+    if (td && !tdpFull(td)) out.push('tổ dân phố');
+    const md = q('select[name="loaiMucDichSuDungId"]', m);
+    if (md && optN(md) === 0) out.push('mục đích sử dụng');
+    const ng = q('select[name="loaiNguonGocSuDungDatId"]', m);
+    if (ng && optN(ng) === 0) out.push('nguồn gốc');
+    return out;
+  }
+  const LISTS_MS = 8000; // danh sách tải được thì có ngay (< 1 giây); quá 8 giây là lần mở đó hỏng
+  const LISTS_TRY = 3; // mở tối đa 3 lần
+  const listsReady = (m) => waitFor(() => !listsMissing(m).length, LISTS_MS, 200, 'danh sách của cửa sổ').then(() => true, () => false);
+  // đóng cửa sổ KHÔNG lưu (Đóng / Hủy bỏ / ×; trang hỏi có đóng không thì Đồng ý, hộp khác thì để nguyên); true = đã đóng
+  async function closeNoSave(m) {
+    for (let k = 0; k < 3 && vis(m); k++) {
+      const x = byText(m, 'button, a.btn', 'Đóng') || byText(m, 'button, a.btn', 'Hủy bỏ') || q('.close, [data-dismiss="modal"]', m);
+      if (!x) break;
+      click(x);
+      const j = await waitFor(() => openJc() || (!vis(m) ? 'closed' : null), 8000, 150, 'đóng cửa sổ').catch(() => null);
+      if (j && j !== 'closed') {
+        const i = jcInfo(j);
+        if (!/đóng|thoát|hủy|chưa lưu|không lưu/i.test(i.title + ' ' + i.text)) break;
+        await jcClick(j, 'ok').catch(() => {});
+      }
+    }
+    return !vis(m);
+  }
+  // lỗi khi mở đủ số lần mà danh sách vẫn trống: thiếu tổ dân phố → câu TDP_NOT_LOADED (🤖 coi là lỗi chung của VBDLIS, chạy lại sau)
+  const listsErr = (miss, win, shut) =>
+    new Error(
+      (miss.includes('tổ dân phố') ? TDP_NOT_LOADED : `Danh sách ${miss.join(', ')} chưa tải (VBDLIS lỗi)`) +
+        (shut ? ` – đã đóng cửa sổ ${win} (mở ${LISTS_TRY} lần), chạy lại sau` : ` – cửa sổ ${win} vẫn mở`) +
+        dmFix()
+    );
+
   async function sel2Search(el, text, log) {
     must(el, 'dropdown tìm kiếm');
     if (el.name === 'toDanPhoId' && (!(await tdpReady(el)) || dmTdpN() === 0)) throw new Error(TDP_NOT_LOADED + dmFix());
@@ -855,14 +901,14 @@
       const hgdOpen = () => qa('[id^="mdlChiTietChuSuDung-"]').filter(vis).filter((m) => q('[id^="btnSaveHoGiaDinh-"]', m)).pop() || null;
       let hm = hgdOpen();
       const resumed = !!hm;
-      if (resumed) log.push('Cửa sổ Hộ gia đình còn mở từ lần trước – làm tiếp trong cửa sổ đó');
-      else {
-        // (06/12 TB 1244, đơn 15 thửa) trang chậm / máy chủ lỗi: cửa sổ Hộ gia đình không mở, có khi hiện hộp “Thông báo” TRỐNG → Đồng ý rồi bấm
-        // lại Thêm → Hộ gia đình; tối đa 3 lần, mỗi lần chờ tới 40 giây (cửa sổ mở muộn thì lần sau thấy ngay, không bấm thêm)
-        const blankJc = () => { const j = openJc(); return j && !jcInfo(j).text && /thông báo/i.test(jcInfo(j).title || '') ? j : null; };
-        for (let k = 0; k < 3 && !hm; k++) {
-          hm = hgdOpen();
-          if (hm) break;
+      // (06/12 TB 1244, đơn 15 thửa) trang chậm / máy chủ lỗi: cửa sổ Hộ gia đình không mở, có khi hiện hộp “Thông báo” TRỐNG → Đồng ý rồi bấm
+      // lại Thêm → Hộ gia đình; tối đa 3 lần, mỗi lần chờ tới 40 giây (cửa sổ mở muộn thì lần sau thấy ngay, không bấm thêm)
+      const blankJc = () => { const j = openJc(); return j && !jcInfo(j).text && /thông báo/i.test(jcInfo(j).title || '') ? j : null; };
+      const openHgd = async () => {
+        let m = null;
+        for (let k = 0; k < 3 && !m; k++) {
+          m = hgdOpen();
+          if (m) break;
           if (k) log.push(`Cửa sổ Hộ gia đình chưa mở – bấm lại Thêm → Hộ gia đình (lần ${k + 1})`);
           click(btn);
           const item = await waitFor(() => { const x = btn.parentElement.querySelector(`.dropdown-menu a[data-value="${a.loaiChu}"]`); return vis(x) ? x : null; }, 5000, 100, 'menu Hộ gia đình');
@@ -872,25 +918,29 @@
             log.push('Trang hiện hộp “Thông báo” trống (VBDLIS lỗi) – ĐỒNG Ý');
             await jcClick(got, 'ok');
             await sleep(1500);
-          } else hm = got;
+          } else m = got;
         }
-        if (!hm) throw new Error('Hết thời gian chờ: popup Hộ gia đình');
-        await sleep(700);
-      }
-      const tdpSel = q('select[name="toDanPhoId"]', hm);
-      if (!(resumed && tdpSel && tdpSel.value)) {
-        // (06/12 TB 1254) cửa sổ mở ra mà danh sách tổ dân phố không tải → đóng cửa sổ (không lưu) để lần chạy lại mở cửa sổ mới
-        if (tdpSel && !(await tdpReady(tdpSel))) {
-          const x = byText(hm, 'button, a.btn', 'Đóng') || q('.close, [data-dismiss="modal"]', hm);
-          if (x) {
-            click(x);
-            await waitFor(() => !vis(hm) || openJc(), 8000, 200, 'đóng cửa sổ Hộ gia đình').catch(() => null);
-            const j = openJc();
-            if (j && /đóng|thoát|hủy/i.test(jcInfo(j).text)) await jcClick(j, 'ok').catch(() => {});
-          }
-          throw new Error(TDP_NOT_LOADED + (vis(hm) ? '' : ' – đã đóng cửa sổ Hộ gia đình, chạy lại sau') + dmFix());
+        if (!m) throw new Error('Hết thời gian chờ: popup Hộ gia đình');
+        return m;
+      };
+      if (resumed) log.push('Cửa sổ Hộ gia đình còn mở từ lần trước – làm tiếp trong cửa sổ đó');
+      else hm = await openHgd();
+      const tdp0 = q('select[name="toDanPhoId"]', hm);
+      if (!(resumed && tdp0 && tdp0.value)) {
+        // (06/12 TB 1254, 08/12) cửa sổ mở ra mà danh sách tổ dân phố không tải → đóng cửa sổ (không lưu) và mở lại, tối đa 3 lần (thay chờ cứng 700 ms
+        // + chờ 20 giây rồi bỏ)
+        for (let k = 1; !(await listsReady(hm)); k++) {
+          const miss = listsMissing(hm);
+          // cửa sổ còn mở từ lần trước (có khi kèm cửa sổ con) → không mở lại ở đây: đóng rồi báo, lần chạy sau mở cửa sổ mới
+          if (k >= LISTS_TRY || dmTdpN() === 0 || resumed) throw listsErr(miss, 'Hộ gia đình', await closeNoSave(hm));
+          log.push(`Cửa sổ Hộ gia đình chưa tải danh sách ${miss.join(', ')} – đóng (không lưu), mở lại lần ${k + 1}`);
+          if (!(await closeNoSave(hm))) throw listsErr(miss, 'Hộ gia đình', false);
+          await sleep(500);
+          hm = await openHgd();
         }
-        await sel2Search(tdpSel, a.thon, log);
+        if (!resumed) await sleep(200);
+        const tdpSel = q('select[name="toDanPhoId"]', hm);
+        if (tdpSel) await sel2Search(tdpSel, a.thon, log);
       }
 
       const notices = [];
@@ -1015,11 +1065,23 @@
     async B_addParcel(a, log) {
       if (taiSanNodes().some((n) => nodeHas(n, a.thua, a.to))) { log.push(`Thửa ${parcelKey(a.thua, a.to)} đã có – bỏ qua`); return { skipped: true }; }
       const btn = must(q('#btnThemTaiSan'), 'nút Thêm tài sản');
-      click(btn);
-      const item = await waitFor(() => { const x = btn.parentElement.querySelector('.dropdown-menu a[data-value="6"]'); return vis(x) ? x : null; }, 5000, 100, 'menu Thửa đất');
-      click(item);
-      const pm = await waitFor(() => topModal('mdlChiTietTaiSan-'), 20000, 200, 'popup Thông tin thửa đất');
-      await sleep(700);
+      const openPm = async () => {
+        click(btn);
+        const item = await waitFor(() => { const x = btn.parentElement.querySelector('.dropdown-menu a[data-value="6"]'); return vis(x) ? x : null; }, 5000, 100, 'menu Thửa đất');
+        click(item);
+        return await waitFor(() => topModal('mdlChiTietTaiSan-'), 20000, 200, 'popup Thông tin thửa đất');
+      };
+      // (08/12) chờ danh sách MĐSD / Nguồn gốc / Tổ dân phố tải (thay chờ cứng 700 ms); lần mở hỏng → đóng không lưu, mở lại (tối đa 3 lần)
+      let pm = await openPm();
+      for (let k = 1; !(await listsReady(pm)); k++) {
+        const miss = listsMissing(pm);
+        if (k >= LISTS_TRY || dmTdpN() === 0) throw listsErr(miss, 'Thông tin thửa đất', await closeNoSave(pm));
+        log.push(`Cửa sổ Thông tin thửa đất chưa tải danh sách ${miss.join(', ')} – đóng (không lưu), mở lại lần ${k + 1}`);
+        if (!(await closeNoSave(pm))) throw listsErr(miss, 'Thông tin thửa đất', false);
+        await sleep(500);
+        pm = await openPm();
+      }
+      await sleep(200);
       const dt = String(a.dienTich);
       const dts = () => qa('input[name="dienTich"]', pm);
       await fill(q('input[name="soThuTuThua"]', pm), a.thua, { label: 'Số thửa' });

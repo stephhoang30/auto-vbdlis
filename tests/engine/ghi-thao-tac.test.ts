@@ -41,13 +41,13 @@ describe('ghi thao tác từ bảng bên', () => {
     expect(t.calls).toEqual(['pre:[true]', 'toggleRec', 'soon']);
   });
 
-  it('còn bản ghi cũ chưa xuất: xuất file trước rồi mới ghi mới', async () => {
+  it('còn bản ghi cũ chưa xuất: không tự tải file (08/12), ghi mới luôn', async () => {
     const t = make({ on: false, has: true, exported: false });
     expect(await t.brRec()).toBe(true);
-    expect(t.calls).toEqual(['exportFile', 'pre:[true]', 'toggleRec', 'soon']);
+    expect(t.calls).toEqual(['pre:[true]', 'toggleRec', 'soon']);
   });
 
-  it('đang ghi: bấm là dừng và xuất file (không xuất thêm lần nữa)', async () => {
+  it('đang ghi: bấm là dừng (không tải file)', async () => {
     const t = make({ on: true, has: true, exported: false });
     expect(await t.brRec()).toBe(false);
     expect(t.calls).toEqual(['pre:[true]', 'toggleRec', 'soon']);

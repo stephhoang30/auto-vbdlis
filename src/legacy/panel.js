@@ -722,6 +722,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         <div class="f"><label>Lãnh đạo</label><input id="optCtLD" value="${esc(S.opts.ctLD || '')}" placeholder="tài khoản, vd. bgi.xyz456_vy" spellcheck="false"><span></span></div>
         <div class="hint">Lưu hồ sơ → Xử lý hồ sơ → tích “Tiếp nhận hồ sơ” → Chuyển tiếp cho <b>Chuyên viên</b> (bước “2. Chuyên viên”) → Xử lý hồ sơ → nhập đơn (Lưu thông tin đăng ký, Hoàn tất, Đóng) → tích “Nhập đăng ký”, “Giấy tờ đính kèm” → Chuyển tiếp cho <b>Lãnh đạo</b> (bước “3. Lãnh đạo UBND xã”). Tiện ích chỉ chọn dòng có <b>Tên tài khoản</b> đúng y như trên; không thấy, thấy 2 dòng, hoặc bước nhận khác → dừng, kêu ting.</div>
         <div class="f"><label>Tốc độ</label><select id="optTocDo">${[
+          ['ratnhanh', 'Rất nhanh – chờ ít nhất'],
           ['nhanh', 'Nhanh – chờ ít giữa các bước'],
           ['vua', 'Bình thường'],
           ['cham', 'Chậm – mạng / VBDLIS chậm'],
@@ -2695,8 +2696,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // không thấy ô tìm của danh sách, không cài được phần đưa file vào trang, bấm chuyển trang mà trang không chuyển
   // (06/12) “trang chưa nạp danh sách quy trình”, “danh sách tổ dân phố chưa tải” = máy chủ VBDLIS lỗi lúc nạp, không phải lỗi của TB → không tạm
   // hoãn, 🤖 chạy lại sau (quy trình: tải lại trang; tổ dân phố: np-lib đã đóng cửa sổ Hộ gia đình hỏng)
+  // (08/12) np-lib đóng – mở lại cửa sổ Thông tin thửa đất / Hộ gia đình tới 3 lần khi danh sách (tổ dân phố, MĐSD, nguồn gốc) không tải; 3 lần vẫn
+  // trống mới báo “Danh sách … chưa tải (VBDLIS lỗi)” → cũng là lỗi chung
   const DM_RELOAD = /bo nho danh muc vbdlis tren may hong.*da xoa/;
-  const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen|chua nap danh sach quy trinh|danh sach to dan pho chua tai/;
+  const NS_GLOBAL = /chua co du lieu tb|tai khoan dang dang nhap|chua dat tai khoan|chua co tai khoan|khong chay duoc lenh|tien ich vua duoc tai lai|mat ket noi|khong thay o tim|khong cai duoc|ma trang khong chuyen|chua nap danh sach quy trinh|danh sach to dan pho chua tai|danh sach [a-z ,]+ chua tai \(vbdlis loi\)/;
   // dừng vì BẠN (bấm ■ Dừng / tắt 🤖, vừa bấm – gõ trên trang, bạn chọn người khác ở cửa sổ chọn người, Chạy thử…) → không tạm hoãn TB
   const NS_USER = /^da dung theo yeu cau|ban vua bam|ban dang (thao tac|bam|go|tat|chon)|ban da chon|chay thu|trong cua so dang chon/;
   // lỗi chung không tự hết (tài khoản đăng nhập, chưa có dữ liệu / tài khoản trong cài đặt, tiện ích vừa tải lại) → 🤖 không tự chạy lại TB đó
@@ -2705,6 +2708,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const NS_STOP = /^da dung theo yeu cau|chay thu|trong cua so dang chon|ban da chon|ban dang (tat|chon)/;
   // chữ hộp (bạn dạy) hiện sau Thực hiện Trả hồ sơ cho biết CHƯA xong
   const TAUGHT_BAD = /loi|that bai|khong thanh cong|chua thanh cong|khong the|khong duoc|chua duoc|vui long|de nghi|kiem tra lai|khong hop le|chua ky so/;
+  // (08/12) lỗi “hàng chờ chưa có file …” của bước gắn giấy tờ / Lưu kho
+  const THIEU_FILE = /hang cho chua co file/;
   const NS_MAX = 5; // 5 TB liên tiếp bị tạm hoãn vì vướng (không TB nào làm được bước nào ở giữa) → có thể trang đổi / mạng lỗi: tắt 🤖, kêu
   // lý do tạm hoãn CHUNG: tên bước đang làm (không chép chữ lỗi / tên người – lý do được lưu cả trong file sao lưu)
   const nsReason = (c) => {
@@ -5008,7 +5013,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       try {
         row.scrollIntoView({ block: 'center' });
       } catch (e) {}
-      await sleep(700);
+      await sleep(300); // (08/12) cuộn tức thì (không cuộn mượt) – bản cũ nghỉ 700 ms
       // khung “Thông tin hồ sơ” bên phải (trang thật, ảnh 22/11): hiện Số biên nhận của hồ sơ đang chọn
       const panelSo = () => {
         const n = labelDossierNumbers();
@@ -5138,7 +5143,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             ? 'dòng đã được chọn'
             : 'đã bấm (chưa thấy dấu chọn rõ – danh sách chỉ còn 1 hồ sơ)'
         );
-        await sleep(1200);
+        // (08/12) khung “Thông tin hồ sơ” đã hiện đúng hồ sơ = trang đã nhận cú chọn → chỉ nghỉ ngắn trước khi bấm Xử lý hồ sơ (bản cũ luôn 1,2 giây)
+        await sleep(pr.panOk ? 400 : 1200);
         try {
           return await openQt(x.soBienNhan);
         } catch (e) {
@@ -5923,6 +5929,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         return;
       }
       const shut = [];
+      let lastKey = '';
       for (let i = 0; i < 10; i++) {
         stopIf();
         if (pageDialog() || realDlgOpen(await act('dialogState'))) {
@@ -5937,7 +5944,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           throw ask('trang đang hiện hộp hỏi / thông báo chưa dạy – tiện ích chưa đóng tiếp; bạn trả lời hộp đó (hoặc dạy hộp này ở tab Trường), 🤖 đóng tiếp', '');
         }
         let tp = await topNow();
-        if (!tp && shut.length) {
+        // (08/12) vừa đóng chính Quy trình xử lý (cửa sổ dưới cùng) thì không còn gì mở lại → không chờ 6 giây (đo 07/12: 23 lần × 6 giây chờ không)
+        if (!tp && shut.length && !/^quy trinh xu ly/.test(lastKey)) {
           // cửa sổ dưới (Quy trình…) có thể mở lại chậm sau khi đóng cửa sổ tác vụ
           await waitUntil(() => !!qtModal() || !!pageDialog(), 6000, alive);
           tp = await topNow();
@@ -5961,6 +5969,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           throw ask(`không đóng được ${tp.name} – bạn đóng giúp rồi 🤖 làm tiếp`, '');
         }
         shut.push(tp.name);
+        lastKey = key;
         await sleep(1200);
       }
       cur.ok(shut.length ? `đã đóng ${shut.join(', ')}` : 'không còn cửa sổ mở');
@@ -6522,23 +6531,15 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         tailNeed = '-';
         return;
       }
-      const before = ldPageRows()
-        .map((x) => x.key)
-        .join(',');
+      // (08/12) dấu của trang = số trang đang xem + chữ mọi dòng (bản cũ chỉ lấy số KH: trang toàn hồ sơ H02 / H05 không có số KH → dấu trước
+      // và sau đều trống, “không đổi”, lần nào cũng chờ đủ 15 giây – đo 07/12: 86 lần, 1210 giây)
+      const before = ldPageSig();
       S.ld.pages = (S.ld.pages || 0) + 1;
       ldSave();
       clickPage(pg.next.tagName === 'LI' ? pg.next.querySelector('a, button') || pg.next : pg.next);
       S.busySince = 0;
-      await sleep(1000);
-      const moved = await waitUntil(
-        () =>
-          !listBusy() &&
-          ldPageRows()
-            .map((x) => x.key)
-            .join(',') !== before,
-        15000 * slowK(),
-        alive
-      );
+      await sleep(300);
+      const moved = await waitUntil(() => !listBusy() && ldPageSig() !== before, 15000 * slowK(), alive);
       if (!moved) {
         // bấm “trang sau” mà danh sách không đổi → thôi sang trang tới lần tải lại danh sách sau (không kẹt ở đây)
         S.ld.pages = 20;
@@ -7600,13 +7601,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         if (cur && (cur.l.icon === '⏳' || cur.l.icon === '⏸')) cur.bad(m);
         else log.push({ icon: '✗', cls: 'bad', html: esc(m) });
         if (ns) {
+          // (08/12) thiếu file quét trong hàng chờ = việc của bạn (thả file), không phải trang lỗi: không đếm vào bộ ngắt 5 TB (nạp dữ liệu trước
+          // file quét → 5 TB đầu đều thiếu file → 🤖 tự tắt). Lý do ghi câu lỗi thật (bản vá ly-do-gon) → thả file là 🤖 làm lại ngay (onChanged scanQ)
+          const thieuFile = THIEU_FILE.test(norm(m));
           // TB đã tạm hoãn từ trước (vd. lỗi pháp lý / chưa ký số đã ghi lý do riêng) → giữ lý do đó, không đếm thêm
           if (!(S.stage[String(tb.tb)] || {}).hoan) {
             markStage(tb.tb, 'hoan', 'auto', {
               lyDo: e && e.actHtml ? nsReason(cur).replace(/ – xem dòng báo.*$/, ' – cần bạn xác nhận (đã bấm mà chưa rõ kết quả): chọn TB này, bấm ▶ để hiện nút trả lời') : nsReason(cur),
               ...(e && e.actHtml ? { ask: 1 } : {}),
             });
-            if (!(e && e.actHtml)) S.nsRun = (S.nsRun || 0) + 1; // lỗi hỏi bạn xác nhận (kèm nút) không đếm vào bộ ngắt 5 TB
+            if (!(e && e.actHtml) && !thieuFile) S.nsRun = (S.nsRun || 0) + 1; // lỗi hỏi bạn xác nhận (kèm nút) không đếm vào bộ ngắt 5 TB
           }
           if (e && e.actHtml) actHtml = e.actHtml; // nút xác nhận vẫn hiện ở dòng báo
           if (fromAuto) {
@@ -7813,7 +7817,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   }
   function adoptData(nv) {
     S.pendingData = null;
+    const cu = new Set(S.data.map((x) => String(x.tb)));
     S.data = npData((nv || []).slice().sort(byTb));
+    // (08/12, đợt 07/12: TB nạp thêm có số nhỏ hơn TB đang tiếp nhận bị bỏ sót) Tự động hết không quay lại TB phía trước con trỏ tiếp nhận → TB MỚI nạp
+    // (tab khác / bảng bên) nằm trước con trỏ, chưa làm gì, đưa vào danh sách làm lại: hết TB phía sau thì 🤖 tiếp nhận các TB đó
+    if (cu.size) {
+      const kR = S.data.findIndex((x) => String(x.tb) === String(S.recv));
+      S.data.forEach((x, i) => {
+        if (i < kR && !cu.has(String(x.tb)) && stageOf(x) === 'chua' && !(S.stage[String(x.tb)] || {}).tnClick) redoSet(x.tb, true);
+      });
+    }
     render();
     setStatus('Dữ liệu vừa được cập nhật (từ tab khác).');
   }
@@ -7896,6 +7909,20 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const q = ch.scanQ.newValue;
         S.scanQ = Array.isArray(q) ? q.filter((x) => x && x.id && Array.isArray(x.pairs)) : [];
         renderScanQ();
+        // (08/12) TB tạm hoãn vì hàng chờ chưa có file: bạn thả đủ file của nó → bỏ tạm hoãn ngay, 🤖 làm lại (không tính vào số lần tự làm lại)
+        try {
+          for (const x of S.data) {
+            const id = String(x.tb);
+            const s = S.stage[id];
+            if (!s || !s.hoan || !THIEU_FILE.test(norm(s.hoan.lyDo || '')) || !hasScanFor(tbPairs(x)) || leasedOther(id)) continue;
+            const s0 = { ...s };
+            delete s0.hoan;
+            S.stage[id] = s0;
+            if (!s0.ld) redoSet(id, true);
+            saveStage(id);
+            log0(`🤖 TB ${id}: đã có file quét – bỏ tạm hoãn, làm lại`);
+          }
+        } catch (e) {}
         // (24/11) TB 🤖 vừa để lại vì chưa có file quét: bạn thả đủ file của nó → lượt tìm mở lại ngay (không chờ 10 phút)
         try {
           let lifted = false;
@@ -8545,7 +8572,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           const R = await recorder();
           if (!R) return msg('Không mở được bộ ghi thao tác trên trang này.', true);
           const i = await R.info();
-          if (i.on) return msg('Đang ghi thao tác – bấm nút ● để dừng (và xuất file) trước khi xóa.', true);
+          if (i.on) return msg('Đang ghi thao tác – bấm nút ● để dừng trước khi xóa.', true);
           if (!i.has) return msg('Không có bản ghi thao tác nào.', true);
           if (!confirm(i.exported ? 'Xóa bản ghi thao tác?' : 'Bản ghi thao tác CHƯA được xuất file. Vẫn xóa?')) return;
           await R.clear();
@@ -8582,21 +8609,22 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (!b) return;
     b.classList.toggle('on', !!on);
     b.title = on
-      ? 'Đang ghi thao tác – bấm để DỪNG và xuất file'
-      : 'Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS rồi xuất ra file để gửi người hỗ trợ';
+      ? 'Đang ghi thao tác – bấm để dừng'
+      : 'Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS (lưu trong tiện ích, chỉ thành file khi bạn bấm “Xuất file bản ghi”)';
   }
   async function toggleRec() {
     const R = await recorder();
     if (!R) return setStatus('✗ Không bật được bộ ghi thao tác trên trang này (bấm Alt+Q mở lại bảng rồi thử lại).', true);
     const i = await R.info();
     if (i.on) {
-      // đang ghi (ở tab này hoặc tab VBDLIS khác) → dừng hết rồi xuất file
-      const res = await R.stopAndExport();
+      // đang ghi (ở tab này hoặc tab VBDLIS khác) → dừng hết; (08/12, bạn: “không muốn nó tải”) KHÔNG tự tải file, bản ghi nằm trong
+      // tiện ích tới khi bạn bấm “Xuất file bản ghi”
+      await R.stop();
       updateRecBtn(false);
       setResult(
-        `<div class="ok">✓ Đã dừng ghi và xuất file <b>${esc(res.name)}</b> (${res.events} bước, ${res.snapshots} ảnh chụp cấu trúc) vào thư mục <b>Tải xuống</b>.</div>` +
-          (res.lost ? `<div class="warn">⚠ Có ${res.lost} bước không lưu được (bộ nhớ đầy?).</div>` : '') +
-          `<div class="hint">Gửi file này cho người hỗ trợ. Không có mật khẩu; số CCCD/điện thoại đã được che bớt; file vẫn có tên, địa chỉ – chỉ gửi cho người cần.</div>`
+        `<div class="ok">✓ Đã dừng ghi thao tác. Bản ghi lưu trong tiện ích, không tải file.</div>` +
+          `<div class="hint">Cần gửi người hỗ trợ thì bấm “Xuất file bản ghi”. File không có mật khẩu, số CCCD/điện thoại đã che bớt, vẫn có tên, địa chỉ.</div>` +
+          `<button class="btn" id="recXuat">Xuất file bản ghi</button>`
       );
       return;
     }
@@ -8604,7 +8632,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     await R.start();
     updateRecBtn(true);
     setResult(
-      '<div class="warn">● Đang ghi thao tác.</div><div class="hint">Cứ làm việc bình thường trên VBDLIS (kể cả dùng nút của bảng này). Thấy chỗ nào sai thì bấm “+ Ghi chú” ở góc dưới trái để ghi lại. Xong bấm “■ Dừng &amp; xuất file” (góc dưới trái) hoặc bấm lại nút ● trên thanh tiêu đề.</div>'
+      '<div class="warn">● Đang ghi thao tác.</div><div class="hint">Cứ làm việc bình thường trên VBDLIS (kể cả dùng nút của bảng này). Thấy chỗ nào sai thì bấm “+ Ghi chú” ở góc dưới trái để ghi lại. Xong bấm “■ Dừng” (góc dưới trái) hoặc bấm lại nút ● trên thanh tiêu đề.</div>'
     );
   }
   document.addEventListener('vbdlis-ln-rec', (e) => updateRecBtn(e.detail && e.detail.on));
@@ -9529,6 +9557,24 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       (tb.giayTo = tb.giayTo || []).push('');
       markDirty(tb);
       render();
+    } else if (b.id === 'recXuat') {
+      // (08/12) xuất bản ghi thao tác chỉ khi bạn bấm nút này
+      if (e.detail > 1 || S.recBusy) return;
+      S.recBusy = true;
+      try {
+        const R = await recorder();
+        if (!R) throw new Error('Không mở được bộ ghi thao tác trên trang này');
+        if (!(await R.info()).has) return setResult('<div class="bad">✗ Chưa có bản ghi thao tác nào.</div>');
+        const res = await R.exportFile();
+        setResult(
+          `<div class="ok">✓ Đã xuất <b>${esc(res.name)}</b> (${res.events} bước) vào thư mục Tải xuống.</div>` +
+            (res.lost ? `<div class="warn">⚠ Có ${res.lost} bước không lưu được (bộ nhớ đầy?).</div>` : '')
+        );
+      } catch (err) {
+        setResult(`<div class="bad">✗ Xuất bản ghi: ${esc(friendly(err))}</div>`);
+      } finally {
+        S.recBusy = false;
+      }
     } else if (b.id === 'rec') {
       if (e.detail > 1 || S.recBusy) return; // bấm đúp / đang bật-tắt → bỏ qua
       S.recBusy = true;
@@ -11744,7 +11790,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     const top = Math.max(0, ...t);
     return top ? rows.filter((r, i) => t[i] === top) : [];
   };
-  const chooserSig = (info) => (info.loading || !info.rows.length ? '' : `${norm(info.step)}#${info.rows.map((r) => accNorm(r.acc)).join(',')}`);
+  // (08/12, TB 1084) ô bước nhận còn ghi “Đang tải dữ liệu” (danh sách người đã hiện) → chưa ổn định, chờ tiếp (bản cũ đọc luôn → tạm hoãn TB
+  // “ô bước nhận đang là Đang tải dữ liệu”)
+  const stepLoading = (st) => /^(dang tai|loading|\.\.\.)/.test(norm(st));
+  const chooserSig = (info) => (info.loading || !info.rows.length || stepLoading(info.step) ? '' : `${norm(info.step)}#${info.rows.map((r) => accNorm(r.acc)).join(',')}`);
   // danh sách người nhận đã ổn định: không còn “Đang tải…”, 2 lần đọc cách 0,7 giây giống hệt (bước + danh sách tài khoản)
   async function chooserSettled(m, alive, ms = 15000) {
     const t0 = Date.now();
@@ -12346,6 +12395,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // gõ Số biên nhận của TB vào ô tìm → bấm 🔍 (không có nút thì Enter) → CHẬM: chờ trang tải xong, danh sách còn ĐÚNG 1 hồ sơ và ô thông tin hồ sơ
   // của dòng đó có ĐÚNG số biên nhận vừa gõ, đọc lại sau 0,8 giây vẫn vậy (danh sách đã ổn định) – mới trả dòng đó (bạn yêu cầu: chậm lại, ra đúng hồ sơ
   // giống số biên nhận rồi mới bấm)
+  const NONE_MIN_MS = 1500;
   async function searchList(x, alive) {
     const sb = sbnSearch();
     if (!sb) return { err: 'không thấy ô tìm “Số biên nhận” của Danh sách hồ sơ thụ lý' };
@@ -12353,7 +12403,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (!want) return { err: `TB ${x.tb} chưa có số biên nhận trong dữ liệu` };
     typeInto(sb.input, want);
     S.sweepTyped = sb.input.value; // chữ tiện ích gõ (ô tìm có chữ khác = bạn gõ → 🤖 chờ lâu hơn, không gõ đè ngay)
-    await sleep(500);
+    await sleep(250);
     // danh sách có tải lại sau cú tìm này không (bảng đổi / có dấu đang tải) – bảng cũ còn nằm đó (trang chưa tìm / tìm lỗi) thì “trống” không có giá trị
     const box0 = listBox();
     let moved = false;
@@ -12370,7 +12420,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     else pressEnter(sb.input);
     S.busySince = 0; // lần tìm mới – “đang tải” tính lại từ đầu
     try {
-    await sleep(1500); // cho trang bắt đầu tải danh sách
+    // cho trang bắt đầu tải danh sách: (08/12) thấy bảng đổi / dấu đang tải là đọc ngay (bản cũ chờ cứng 1,5 giây mỗi lần tìm – đo 07/12: 131 lần tìm,
+    // ~180 giây chờ). Kết luận “không có hồ sơ” vẫn chỉ sau ít nhất 1,5 giây kể từ lúc bấm tìm (NONE_MIN_MS)
+    await waitUntil(() => moved || listBusy() || pageWorking(), 1500, alive);
     const t0 = Date.now();
     let prev = null;
     let none = 0;
@@ -12394,7 +12446,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (r && r === prev && r.isConnected) return { row: r, many: rows.length > 1 }; // 2 lần đọc liền nhau vẫn đúng dòng đó
       prev = r;
       // danh sách đã tải lại cho lần tìm này, hết dấu tải / “Đang xử lý”, trống 3 lần đọc liền (≈ 2,4 giây) → chưa có hồ sơ này
-      none = (moved || sawBusy) && !listLoading() && !working && !rows.length ? none + 1 : 0;
+      none = (moved || sawBusy) && !listLoading() && !working && !rows.length && Date.now() - clickAt >= NONE_MIN_MS ? none + 1 : 0;
       if (none >= 3) {
         const sb1 = sbnSearch();
         // fresh: BẢNG danh sách đổi / được thay sau cú tìm (dấu đang tải không thôi chưa đủ – dòng “Không tìm thấy” cũ của TB trước có thể còn nằm đó);
@@ -13130,6 +13182,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       return { tr: one[0], so: rowSo(one[0]), key, step: norm(st), stepText: st, dup: one.length > 1 };
     });
   }
+  // dấu của trang danh sách đang hiện: số trang + chữ từng dòng (cả dòng không có số KH)
+  const ldPageSig = () => `${(ldPager() || {}).cur || ''}#${bulkRows().map((tr) => norm(tr.textContent || '').slice(0, 120)).join('|')}`;
   // bảng danh sách đang hiện dòng “Không có dữ liệu / Không tìm thấy” (danh sách trống thật, không phải đang tải)
   function listEmptyShown() {
     const box = listBox();
@@ -14128,29 +14182,25 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   function downloadErrTsv(rows) {
     return saveFile(`tb-loi-vbdlis-ln-${stamp()}.csv`, utf16Tsv(errTsv(rows || errRows())));
   }
-  // 🤖 tự xuất khi hết một lượt (tìm TB ◐ + kiểm TB ✓): chỉ khi danh sách TB lỗi khác lần xuất trước và cách lần trước ít nhất 10 phút (không tải
-  // file liên tục khi 🤖 chạy vòng)
+  // hết một lượt (tìm TB ◐ + kiểm TB ✓): báo số TB lỗi một lần khi danh sách TB lỗi đổi.
+  // (08/12, người dùng: “có 1 đống lỗi tải xuống”) bản cũ tự tải file tb-loi-….csv mỗi lượt (10 phút một file, mỗi tab một file: 49 file trong 4 ngày,
+  // có cặp trùng cùng phút) → nay KHÔNG tự tải file nữa; danh sách TB hoãn / lỗi nằm ở sheet “Hoãn - lỗi” của file Báo cáo (bảng bên), cần file riêng
+  // thì bấm “⬇ TB lỗi (Excel)”
   const ERR_KEY = 'vbdlis-ln-dien-nhanh-errexport';
   function autoErrExport() {
     const rows = errRows();
     if (!rows.length) return '';
-    const sig = rows.map((r) => `${r.x.tb}:${r.errs.join('|')}`).join('#');
+    const sig = rows.map((r) => r.x.tb).join(',');
     let last = null;
     try {
       last = JSON.parse(sessionStorage.getItem(ERR_KEY) || 'null');
     } catch (e) {}
-    if (last && (last.sig === sig || Date.now() - (last.at || 0) < 10 * 60 * 1000)) return '';
-    let name = '';
-    try {
-      name = downloadErrTsv(rows);
-    } catch (e) {
-      return '';
-    }
+    if (last && last.sig === sig) return '';
     try {
       sessionStorage.setItem(ERR_KEY, JSON.stringify({ sig, at: Date.now() }));
     } catch (e) {}
-    setEvt(`📄 Hết một lượt chạy + soát: đã xuất file Excel <b>${esc(name)}</b> – ${rows.length} TB lỗi và tình trạng lỗi (thư mục Tải xuống).`);
-    return name;
+    setEvt(`📄 Hết một lượt chạy + soát: ${rows.length} TB tạm hoãn / lỗi – xem ở bảng bên › Báo cáo (sheet “Hoãn - lỗi”).`);
+    return '';
   }
   function selectTb(id) {
     if (S.running || !S.data.some((x) => String(x.tb) === String(id))) return false;
@@ -14244,7 +14294,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             )
             .join('') || '<tr><td colspan="9" class="muted">Không có TB nào.</td></tr>'
         }</table></div>
-        <div class="row"><button class="btn" id="pgCopy" title="Sao chép cả bảng – dán vào Excel là đúng cột">⧉ Sao chép bảng</button><button class="btn" id="pgCsv" title="Tải file mở bằng Excel">⬇ Tải file Excel</button><button class="btn" id="pgErr" title="Chỉ các TB lỗi (tạm hoãn, 🤖 dừng, đã bấm mà chưa xác nhận, lệch ô…) và tình trạng lỗi – 🤖 cũng tự xuất khi hết một lượt chạy + soát">⬇ TB lỗi (Excel)</button></div>
+        <div class="row"><button class="btn" id="pgCopy" title="Sao chép cả bảng – dán vào Excel là đúng cột">⧉ Sao chép bảng</button><button class="btn" id="pgCsv" title="Tải file mở bằng Excel">⬇ Tải file Excel</button><button class="btn" id="pgErr" title="Chỉ các TB lỗi (tạm hoãn, 🤖 dừng, đã bấm mà chưa xác nhận, lệch ô…) và tình trạng lỗi">⬇ TB lỗi (Excel)</button></div>
         <div class="row"><button class="btn" id="pgBak" title="Lưu tiến độ ra file: số TB, giờ, trạng thái, thửa đã nhập / bỏ qua và lý do tạm hoãn bạn gõ (không có tên, số giấy tờ trong dữ liệu); kèm các mẫu tab Trường (tích, thứ tự nút, giá trị mẫu bạn đặt – đã lọc tên người trong dữ liệu TB, tên tài khoản, dãy số dài)">⬇ Sao lưu tiến độ</button><button class="btn" id="pgRes" title="Nạp file sao lưu tiến độ (.json – gộp với tiến độ hiện có), hoặc file Excel tiện ích xuất ra (⬇ Tải file Excel, sửa cột Trạng thái – .csv / .xlsx): xem trước rồi đổi theo Excel">⬆ Nạp tiến độ…</button><input type="file" id="pgFile" accept=".json,.csv,.txt,.tsv,.xlsx,application/json,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none"><span class="muted" style="font-size:11px">${bakAt ? `Sao lưu gần nhất: ${esc(fmtTime(bakAt))}` : 'Chưa sao lưu lần nào'}</span></div>
         <div class="hint">Bấm một dòng để chọn TB đó. <b>Đổi hàng loạt</b>: tích ô đầu dòng (Shift + bấm = chọn liền một đoạn; ô trên cùng = mọi TB đang hiện theo bộ lọc; hoặc gõ số TB / khoảng rồi bấm “Chọn”), chọn trạng thái rồi bấm <b>Đổi</b>. Tiện ích tự ghi giờ từng bước (tiếp nhận, nhập đơn, lưu kho…); trạng thái: ○ Chưa xong tới khi Thực thi chuyển lãnh đạo → ◐ Đã nhập nhưng chưa xong → ✓ Xong khi Trả hồ sơ xong (chưa trả xong vẫn là ◐); sai thì đổi ô Trạng thái của TB đó. Gỡ / cài lại tiện ích hay đổi máy thì tiến độ mất – nên <b>Sao lưu tiến độ</b> cuối mỗi ngày. <b>Nạp tiến độ</b> nhận file sao lưu (.json) hoặc file Excel tiện ích xuất ra (sửa cột Trạng thái, lưu .csv / .xlsx) – xem trước rồi mới đổi.</div>
         <div id="pgMsg" class="hint"></div>`;
@@ -14944,7 +14994,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         S.holdNote = 'chkTab';
         setStatus(`🤖 Còn ${ckN} TB ✓ Xong chưa kiểm lại – thanh lọc của Danh sách hồ sơ thụ lý đang ở mục khác “Tất cả”: bấm “Tất cả” để 🤖 kiểm.`, true);
       }
-      // hết một lượt chạy + soát (bạn yêu cầu 24/11) → xuất file Excel các TB lỗi và tình trạng lỗi (khi danh sách lỗi đổi, cách lần trước ≥ 10 phút)
+      // hết một lượt chạy + soát → báo số TB lỗi (08/12: không tự tải file; danh sách ở sheet “Hoãn - lỗi” của Báo cáo bảng bên)
       if (!ckN || listTabState() === 'other') autoErrExport();
       roundReset(true); // xong một lượt – lượt sau bắt đầu lại (vẫn nhớ các TB lượt vừa xong đã tích ✓)
       // lượt tìm xong (mọi TB đã tìm 1 lần, chưa thấy) / không còn TB phải tìm → còn TB chưa tiếp nhận thì sang màn hình Tiếp nhận hồ sơ

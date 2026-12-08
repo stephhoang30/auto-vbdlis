@@ -47,6 +47,8 @@ export interface BcOpts {
   chi?: 'xong' | 'tatca';
   /** Ngày thông báo cho mọi dòng, dạng yyyy-mm-dd (ô chọn ngày) hoặc dd/mm/yyyy; trống thì bỏ trống cột */
   ngayTB?: string;
+  /** câu lỗi cuối của từng TB (khóa vdnErr) – ghi kèm lý do ở sheet Hoãn - lỗi */
+  err?: Record<string, { at: number; text: string }> | null;
 }
 
 export interface BcRow {
@@ -165,9 +167,81 @@ export function baoCaoSheet(rows: BcRow[]): XCell[][] {
   ];
 }
 
-/** File báo cáo .xlsx; n = số dòng (thửa), tb = số hồ sơ */
-export function baoCaoFile(data: Tb[], stage: Record<string, StageRec> | null | undefined, opts: BcOpts = {}, now: Date = new Date()): { name: string; bytes: Uint8Array<ArrayBuffer>; n: number; tb: number } {
+// ---------- sheet “Hoãn - lỗi” (người dùng 08/12: báo cáo kèm 1 sheet các TB hoãn, lỗi; thay file “tb-loi-….csv” máy điền tự tải mỗi lượt chạy) ----------
+export const BC_HOAN_SHEET = 'Hoãn - lỗi';
+export const BC_HOAN_COLS = ['STT', 'TB', 'Số biên nhận', 'Người nộp', 'Số thửa', 'Tình trạng', 'Lý do / lỗi', 'Lúc'];
+const BC_HOAN_WIDTHS = [6, 8, 24, 26, 8, 12, 90, 17];
+
+export interface BcHoanRow {
+  tb: string;
+  soBienNhan: string;
+  hoTen: string;
+  soThua: number;
+  tinhTrang: 'Tạm hoãn' | 'Lỗi';
+  lyDo: string;
+  at: number | null;
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+const ngayGio = (ms: number | null): string => {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+
+/** TB tạm hoãn hoặc còn lỗi chưa xử lý (bấm rồi chưa xác nhận, lệch ô, số biên nhận đã dùng…), theo thứ tự TB trong dữ liệu */
+export function baoCaoHoanRows(data: Tb[], stage: Record<string, StageRec> | null | undefined, err?: BcOpts['err']): BcHoanRow[] {
+  const out: BcHoanRow[] = [];
+  for (const x of data) {
+    const id = String(x.tb);
+    const s = (stage && stage[id]) || {};
+    const e = err && err[id];
+    const lyDo: string[] = [];
+    let at: number | null = null;
+    let tinhTrang: BcHoanRow['tinhTrang'] = 'Lỗi';
+    if (s.hoan) {
+      tinhTrang = 'Tạm hoãn';
+      at = Number(s.hoan.at) || null;
+      lyDo.push(String(s.hoan.lyDo || 'không ghi lý do').trim());
+      // câu lỗi thật của lần chạy làm TB tạm hoãn (ghi cùng lúc, chậm nhất 2 phút trước)
+      if (e && e.text && e.at >= (s.hoan.at || 0) - 120000 && !lyDo[0].includes(e.text)) lyDo.push(e.text);
+    } else if (!bcXong(s)) {
+      const fwd = s.fwd;
+      if (s.tnClick && !s.tn) lyDo.push('đã bấm Lưu hồ sơ, chưa thấy “Lưu hồ sơ thành công”');
+      if (s.htClick && !s.don) lyDo.push('đã bấm Hoàn tất, chưa thấy “Lưu đơn đăng ký thành công”');
+      if (fwd && fwd.bad && !s[fwd.k]) lyDo.push('đã bấm chuyển tiếp nhưng trang báo lỗi / chưa rõ');
+      if (s.lech) lyDo.push(`lệch ${s.lech} ô so với dữ liệu`);
+      if (s.daDung && !s.ld) lyDo.push('số biên nhận đã được dùng cho hồ sơ khác');
+      if (lyDo.length) at = (e && e.at) || Number(s.htClick || s.tnClick || (fwd && fwd.at)) || null;
+    }
+    if (!lyDo.length) continue;
+    const hoTen = String((x.nguoiNop && x.nguoiNop.hoTen) || (x.chu && x.chu[0] && x.chu[0].hoTen) || '').replace(/\s+/g, ' ').trim();
+    const soThua = (x.thua || []).filter((t) => t && String(t.soTo ?? '').trim() && String(t.soThua ?? '').trim()).length;
+    out.push({ tb: id, soBienNhan: String(x.soBienNhan || '').replace(/\s+/g, ''), hoTen, soThua, tinhTrang, lyDo: lyDo.join(' · '), at });
+  }
+  return out;
+}
+
+export function baoCaoHoanSheet(rows: BcHoanRow[]): XCell[][] {
+  const c = (v: string | number | null): XCell => ({ v, s: XS.cell });
+  return [
+    [{ v: 'Hồ sơ tạm hoãn, lỗi', s: XS.title }],
+    BC_HOAN_COLS.map((v) => ({ v, s: XS.head })),
+    ...rows.map((r, i) => [c(i + 1), c(/^\d+$/.test(r.tb) ? Number(r.tb) : r.tb), c(r.soBienNhan), c(r.hoTen), c(r.soThua), c(r.tinhTrang), c(r.lyDo), c(ngayGio(r.at))]),
+  ];
+}
+
+/** File báo cáo .xlsx; n = số dòng (thửa), tb = số hồ sơ, hoan = số TB ở sheet Hoãn - lỗi (sheet chỉ có khi > 0) */
+export function baoCaoFile(
+  data: Tb[],
+  stage: Record<string, StageRec> | null | undefined,
+  opts: BcOpts = {},
+  now: Date = new Date()
+): { name: string; bytes: Uint8Array<ArrayBuffer>; n: number; tb: number; hoan: number } {
   const rows = baoCaoRows(data, stage, opts);
-  const bytes = xlsxFile([{ name: BC_SHEET, rows: baoCaoSheet(rows), merges: ['A1:J1'], widths: BC_WIDTHS, freeze: 2 }], now);
-  return { name: `BanGiaoKeKhai-${stamp(now)}.xlsx`, bytes, n: rows.length, tb: new Set(rows.map((r) => r.tb)).size };
+  const hoan = baoCaoHoanRows(data, stage, opts.err);
+  const sheets = [{ name: BC_SHEET, rows: baoCaoSheet(rows), merges: ['A1:J1'], widths: BC_WIDTHS, freeze: 2 }];
+  if (hoan.length) sheets.push({ name: BC_HOAN_SHEET, rows: baoCaoHoanSheet(hoan), merges: ['A1:H1'], widths: BC_HOAN_WIDTHS, freeze: 2 });
+  const bytes = xlsxFile(sheets, now);
+  return { name: `BanGiaoKeKhai-${stamp(now)}.xlsx`, bytes, n: rows.length, tb: new Set(rows.map((r) => r.tb)).size, hoan: hoan.length };
 }

@@ -138,6 +138,19 @@ export function intakeScanFiles<F extends ScanFileIn>(
   return { good, bad, longN, byTbDir };
 }
 
+/** (08/12, Phần 5 đợt 07/12: 11 đơn chưa ký số, VBDLIS báo “Tập tin …DDK.pdf chưa được ký số” ở Lưu kho – sau khi máy đã làm hết các bước trước)
+ * PDF có chữ ký số: có từ điển chữ ký với khóa /ByteRange. Không có → đơn chưa ký, báo ngay lúc thả file */
+export function pdfSigned(bytes: Uint8Array): boolean {
+  const pat = [0x2f, 0x42, 0x79, 0x74, 0x65, 0x52, 0x61, 0x6e, 0x67, 0x65]; // “/ByteRange”
+  const n = bytes.length - pat.length;
+  outer: for (let i = 0; i <= n; i++) {
+    if (bytes[i] !== 0x2f) continue;
+    for (let j = 1; j < pat.length; j++) if (bytes[i + j] !== pat[j]) continue outer;
+    return true;
+  }
+  return false;
+}
+
 // gốc: panel.js:9899 – thư mục TB thiếu DDK / TBXN
 export const scanDirNotes = (byTbDir: Map<string, { don: number; tbxn: number }>): string[] =>
   [...byTbDir.entries()].filter(([, o]) => !o.don || !o.tbxn).map(([t, o]) => `TB ${t}: thiếu file ${!o.don ? 'DDK' : 'TBXN'}`);
