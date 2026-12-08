@@ -4268,6 +4268,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       {
         // hộp đang mở sẵn không được coi là câu trả lời của “Xử lý hồ sơ”
         const d0 = await dlgNow([], true);
+        // (08/12 TB 1528) cửa sổ chọn GCN biến động hiện chậm (sau lần bdGuard ở trên) và bộ điền đếm là hộp → như trên: tạm hoãn TB, Đóng + Đồng ý,
+        // 🤖 làm TB khác (không hỏi bạn, không tự làm lại)
+        if (d0 && BD_WIN.test(norm(d0.title || d0.text || '').replace(/^[^a-z0-9]+/, ''))) {
+          for (let i = 0; i < 12 && !(await act('modalState')).some((x) => x.open && BD_WIN.test(modalKey(x))); i++) await sleep(250);
+          await bdGuard(tb, '', '', cur);
+        }
         if (d0) throw ask(`trang đang hiện hộp “${(d0.text || d0.title || '').slice(0, 120)}” – bạn trả lời hộp đó trước rồi bấm “▶ Chạy cả TB”`, '');
       }
       cur = step('Bấm “Xử lý hồ sơ”');

@@ -73,6 +73,19 @@ describe('cửa sổ chọn GCN biến động: 🤖 không đứng chờ', () =
     expect(run).toMatch(/if \(top0 && BD_WIN\.test\(k0\)\) \{[\s\S]*?fromAuto\.startsWith\('bd:'\)[\s\S]*?await bdGuard\(tb, '', '', cur\);/);
   });
 
+  it('(08/12 TB 1528) trước “Xử lý hồ sơ”: cửa sổ chọn GCN hiện chậm, bộ điền đếm là hộp → bdGuard, không hỏi bạn', () => {
+    const f = cut('    const openQt = async (wantSo) => {', "cur = step('Bấm “Xử lý hồ sơ”');");
+    const d0 = f.indexOf('const d0 = await dlgNow([], true);');
+    const bd = f.indexOf("if (d0 && BD_WIN.test(norm(d0.title || d0.text || '')", d0);
+    const guard = f.indexOf("await bdGuard(tb, '', '', cur);", bd);
+    const ask = f.indexOf('if (d0) throw ask(', d0);
+    expect(d0).toBeGreaterThan(0);
+    expect(bd).toBeGreaterThan(d0);
+    expect(guard).toBeGreaterThan(bd);
+    expect(ask).toBeGreaterThan(guard);
+    expect(bdWin.test(norm('Chọn giấy chứng nhận thực hiện biến động: Chọn giấy chứng nhận thực hiện biến động#Số phát hànhSố hồ sơ gốc'))).toBe(true);
+  });
+
   it('lý do tạm hoãn “Thửa biến động” không tự làm lại', () => {
     const m = /const HOAN_KHONG_LAI = (\/.*\/);/.exec(panel)!;
     const re = new Function(`return ${m[1]}`)() as RegExp;
