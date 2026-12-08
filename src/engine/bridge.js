@@ -532,8 +532,8 @@
     const R = await recorder();
     if (!R) throw new Error('Không bật được bộ ghi thao tác trên trang này');
     const i = await R.info();
-    // bản ghi cũ chưa xuất file: xuất ra Tải xuống trước rồi mới ghi mới, không mất bản cũ
-    if (!i.on && i.has && !i.exported) await R.exportFile();
+    // (08/12, bạn: “không muốn nó tải”) không tự tải file bản ghi cũ: ghi mới thay bản cũ; cần gửi người hỗ trợ thì dừng ghi rồi bấm
+    // “Xuất file bản ghi”
     brPre({ confirm: [true] });
     await toggleRec();
     brSoon();

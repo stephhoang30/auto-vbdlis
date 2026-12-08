@@ -8572,7 +8572,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           const R = await recorder();
           if (!R) return msg('Không mở được bộ ghi thao tác trên trang này.', true);
           const i = await R.info();
-          if (i.on) return msg('Đang ghi thao tác – bấm nút ● để dừng (và xuất file) trước khi xóa.', true);
+          if (i.on) return msg('Đang ghi thao tác – bấm nút ● để dừng trước khi xóa.', true);
           if (!i.has) return msg('Không có bản ghi thao tác nào.', true);
           if (!confirm(i.exported ? 'Xóa bản ghi thao tác?' : 'Bản ghi thao tác CHƯA được xuất file. Vẫn xóa?')) return;
           await R.clear();
@@ -8609,21 +8609,22 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (!b) return;
     b.classList.toggle('on', !!on);
     b.title = on
-      ? 'Đang ghi thao tác – bấm để DỪNG và xuất file'
-      : 'Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS rồi xuất ra file để gửi người hỗ trợ';
+      ? 'Đang ghi thao tác – bấm để dừng'
+      : 'Ghi thao tác: ghi lại những gì bạn làm trên VBDLIS (lưu trong tiện ích, chỉ thành file khi bạn bấm “Xuất file bản ghi”)';
   }
   async function toggleRec() {
     const R = await recorder();
     if (!R) return setStatus('✗ Không bật được bộ ghi thao tác trên trang này (bấm Alt+Q mở lại bảng rồi thử lại).', true);
     const i = await R.info();
     if (i.on) {
-      // đang ghi (ở tab này hoặc tab VBDLIS khác) → dừng hết rồi xuất file
-      const res = await R.stopAndExport();
+      // đang ghi (ở tab này hoặc tab VBDLIS khác) → dừng hết; (08/12, bạn: “không muốn nó tải”) KHÔNG tự tải file, bản ghi nằm trong
+      // tiện ích tới khi bạn bấm “Xuất file bản ghi”
+      await R.stop();
       updateRecBtn(false);
       setResult(
-        `<div class="ok">✓ Đã dừng ghi và xuất file <b>${esc(res.name)}</b> (${res.events} bước, ${res.snapshots} ảnh chụp cấu trúc) vào thư mục <b>Tải xuống</b>.</div>` +
-          (res.lost ? `<div class="warn">⚠ Có ${res.lost} bước không lưu được (bộ nhớ đầy?).</div>` : '') +
-          `<div class="hint">Gửi file này cho người hỗ trợ. Không có mật khẩu; số CCCD/điện thoại đã được che bớt; file vẫn có tên, địa chỉ – chỉ gửi cho người cần.</div>`
+        `<div class="ok">✓ Đã dừng ghi thao tác. Bản ghi lưu trong tiện ích, không tải file.</div>` +
+          `<div class="hint">Cần gửi người hỗ trợ thì bấm “Xuất file bản ghi”. File không có mật khẩu, số CCCD/điện thoại đã che bớt, vẫn có tên, địa chỉ.</div>` +
+          `<button class="btn" id="recXuat">Xuất file bản ghi</button>`
       );
       return;
     }
@@ -8631,7 +8632,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     await R.start();
     updateRecBtn(true);
     setResult(
-      '<div class="warn">● Đang ghi thao tác.</div><div class="hint">Cứ làm việc bình thường trên VBDLIS (kể cả dùng nút của bảng này). Thấy chỗ nào sai thì bấm “+ Ghi chú” ở góc dưới trái để ghi lại. Xong bấm “■ Dừng &amp; xuất file” (góc dưới trái) hoặc bấm lại nút ● trên thanh tiêu đề.</div>'
+      '<div class="warn">● Đang ghi thao tác.</div><div class="hint">Cứ làm việc bình thường trên VBDLIS (kể cả dùng nút của bảng này). Thấy chỗ nào sai thì bấm “+ Ghi chú” ở góc dưới trái để ghi lại. Xong bấm “■ Dừng” (góc dưới trái) hoặc bấm lại nút ● trên thanh tiêu đề.</div>'
     );
   }
   document.addEventListener('vbdlis-ln-rec', (e) => updateRecBtn(e.detail && e.detail.on));
@@ -9556,6 +9557,24 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       (tb.giayTo = tb.giayTo || []).push('');
       markDirty(tb);
       render();
+    } else if (b.id === 'recXuat') {
+      // (08/12) xuất bản ghi thao tác chỉ khi bạn bấm nút này
+      if (e.detail > 1 || S.recBusy) return;
+      S.recBusy = true;
+      try {
+        const R = await recorder();
+        if (!R) throw new Error('Không mở được bộ ghi thao tác trên trang này');
+        if (!(await R.info()).has) return setResult('<div class="bad">✗ Chưa có bản ghi thao tác nào.</div>');
+        const res = await R.exportFile();
+        setResult(
+          `<div class="ok">✓ Đã xuất <b>${esc(res.name)}</b> (${res.events} bước) vào thư mục Tải xuống.</div>` +
+            (res.lost ? `<div class="warn">⚠ Có ${res.lost} bước không lưu được (bộ nhớ đầy?).</div>` : '')
+        );
+      } catch (err) {
+        setResult(`<div class="bad">✗ Xuất bản ghi: ${esc(friendly(err))}</div>`);
+      } finally {
+        S.recBusy = false;
+      }
     } else if (b.id === 'rec') {
       if (e.detail > 1 || S.recBusy) return; // bấm đúp / đang bật-tắt → bỏ qua
       S.recBusy = true;
@@ -14975,7 +14994,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         S.holdNote = 'chkTab';
         setStatus(`🤖 Còn ${ckN} TB ✓ Xong chưa kiểm lại – thanh lọc của Danh sách hồ sơ thụ lý đang ở mục khác “Tất cả”: bấm “Tất cả” để 🤖 kiểm.`, true);
       }
-      // hết một lượt chạy + soát (bạn yêu cầu 24/11) → xuất file Excel các TB lỗi và tình trạng lỗi (khi danh sách lỗi đổi, cách lần trước ≥ 10 phút)
+      // hết một lượt chạy + soát → báo số TB lỗi (08/12: không tự tải file; danh sách ở sheet “Hoãn - lỗi” của Báo cáo bảng bên)
       if (!ckN || listTabState() === 'other') autoErrExport();
       roundReset(true); // xong một lượt – lượt sau bắt đầu lại (vẫn nhớ các TB lượt vừa xong đã tích ✓)
       // lượt tìm xong (mọi TB đã tìm 1 lần, chưa thấy) / không còn TB phải tìm → còn TB chưa tiếp nhận thì sang màn hình Tiếp nhận hồ sơ

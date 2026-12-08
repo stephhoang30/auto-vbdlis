@@ -367,7 +367,7 @@ function scanIn(at: number): string {
 /** nút của thanh việc chỉ có biểu tượng (người dùng 05/12); tên nút nằm ở aria-label / title */
 const iconBtn = (a: string, icon: string, label: string, cls = '', off = false): string =>
   `<button class="icon-btn ${cls}" data-a="${a}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${ic(icon)}</button>`;
-/** Tự động · Chạy / Dừng · Ghi thao tác (bộ ghi của máy điền; đang ghi thì trang hiện thêm dải Ghi chú / Dừng & xuất file).
+/** Tự động · Chạy / Dừng · Ghi thao tác (bộ ghi của máy điền; đang ghi thì trang hiện thêm dải Ghi chú / Dừng; dừng không tải file).
  *  Nằm cùng hàng với thanh thẻ nên màn nào cũng bấm được. */
 function actHtml(): string {
   const l = S.live;

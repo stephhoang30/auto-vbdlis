@@ -3,7 +3,7 @@
 //  - bấm nút / chọn trong danh sách / nhập vào ô (kèm nhãn ô, tên cửa sổ)
 //  - cửa sổ mở / đóng (kèm cấu trúc các ô, nút, bảng trong cửa sổ)
 //  - thông báo / lỗi trang hiện ra
-// Dữ liệu chỉ lưu trong trình duyệt của bạn; chỉ thành file khi bạn bấm "Dừng & xuất".
+// Dữ liệu chỉ lưu trong trình duyệt của bạn; chỉ thành file khi bạn bấm "Xuất file bản ghi" (Dừng chỉ dừng, không tải file).
 // KHÔNG ghi mật khẩu. Số dài (CCCD, điện thoại… từ 9 chữ số, kể cả viết cách "0912 345 678") được che bớt.
 // Đang ghi mà trang tải lại / mở thêm tab VBDLIS → các tab cùng ghi vào MỘT bản ghi; bấm Dừng ở tab nào cũng dừng hết.
 // Mỗi lần lưu là một khóa mới (chỉ ghi thêm, không đọc-sửa-ghi) → nhiều tab không đè nhau, chuyển trang không mất bước.
@@ -819,7 +819,7 @@
   function showBadge() {
     if (badge && badge.isConnected && badge.__kind === 'rec') return updateBadge();
     const r = makeBadge(
-      `<div class="b"><span class="dot"></span><span id="t">Đang ghi thao tác</span><button id="n" title="Thêm ghi chú (vd: chỗ này bị lỗi)">+ Ghi chú</button><button class="s" id="x">■ Dừng &amp; xuất file</button></div>`
+      `<div class="b"><span class="dot"></span><span id="t">Đang ghi thao tác</span><button id="n" title="Thêm ghi chú (vd: chỗ này bị lỗi)">+ Ghi chú</button><button class="s" id="x">■ Dừng</button></div>`
     );
     badge.__kind = 'rec';
     r.getElementById('n').addEventListener('click', () => note(prompt('Ghi chú cho người hỗ trợ (vd: chỗ này trang báo lỗi / tiện ích điền sai):') || ''));
@@ -828,13 +828,9 @@
       if (e.detail > 1 || x.disabled) return; // bấm đúp → chỉ tính 1 lần
       x.disabled = true;
       try {
-        const res = await stopAndExport();
-        alert(
-          `Đã xuất file “${res.name}” (${res.events} bước). File nằm trong thư mục Tải xuống – gửi file này cho người hỗ trợ.` +
-            (res.lost ? `\n⚠ Có ${res.lost} bước không lưu được (bộ nhớ đầy?).` : '')
-        );
+        await stop(); // (08/12) chỉ dừng, không tự tải file – xuất bằng nút “Xuất file bản ghi”
       } catch (err) {
-        alert('Không xuất được file: ' + ((err && err.message) || err));
+        alert('Không dừng được: ' + ((err && err.message) || err));
       } finally {
         x.disabled = false;
       }

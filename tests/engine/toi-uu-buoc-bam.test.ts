@@ -32,6 +32,43 @@ describe('không tự tải file TB lỗi', () => {
   });
 });
 
+describe('không tự tải file nào (08/12, bạn: “không muốn nó tải”)', () => {
+  const rec = readFileSync('src/legacy/recorder.js', 'utf8');
+  const bridge = readFileSync('src/engine/bridge.js', 'utf8');
+  it('dừng ghi thao tác chỉ dừng, không xuất file', () => {
+    const f = cut('  async function toggleRec() {', '  document.addEventListener(\'vbdlis-ln-rec\'');
+    expect(f).toMatch(/await R\.stop\(\);/);
+    expect(f).not.toMatch(/stopAndExport|exportFile/);
+    expect(f).toMatch(/id="recXuat"/);
+    // dải “■ Dừng” trên trang cũng chỉ dừng
+    const badge = rec.slice(rec.indexOf('  function showBadge() {'), rec.indexOf('  function updateBadge() {'));
+    expect(badge).toMatch(/await stop\(\);/);
+    expect(badge).not.toMatch(/stopAndExport|exportFile|alert\(\s*`Đã xuất/);
+  });
+  it('bật ghi mới không tự xuất bản ghi cũ', () => {
+    const f = bridge.slice(bridge.indexOf('  async function brRec() {'), bridge.indexOf("  document.addEventListener('vbdlis-ln-rec'"));
+    expect(f).not.toMatch(/exportFile/);
+  });
+  it('mọi chỗ tải file của bảng điền đều nằm sau một nút bạn bấm', () => {
+    // R.exportFile chỉ ở nút “Xuất bản ghi” (Dữ liệu) và “Xuất file bản ghi”
+    const ex = [...panel.matchAll(/R\.exportFile\(\)/g)].map((m) => {
+      const head = panel.slice(0, m.index!);
+      return /id === '(\w+)'\) \{[^]*$/.exec(head.slice(head.lastIndexOf("id === '")))![1];
+    });
+    expect(ex).toEqual(['dlgRec', 'recXuat']);
+    // backupStage / downloadTsv / downloadErrTsv chỉ được gọi từ nút pgBak / pgCsv / pgErr
+    for (const [fn, btn] of [
+      ['backupStage()', 'pgBak'],
+      ['downloadTsv()', 'pgCsv'],
+      ['downloadErrTsv(er)', 'pgErr'],
+    ]) {
+      const at = [...panel.matchAll(new RegExp(fn.replace(/[()]/g, '\\$&'), 'g'))].map((m) => m.index!).filter((i) => !/function\s*$/.test(panel.slice(i - 10, i)));
+      expect(at.length, fn).toBe(1);
+      expect(panel.slice(panel.lastIndexOf("b.id === '", at[0]), at[0])).toMatch(new RegExp(`^b\\.id === '${btn}'`));
+    }
+  });
+});
+
 describe('TB mới nạp nằm trước con trỏ tiếp nhận', () => {
   it('adoptData đưa TB mới, chưa làm, đứng trước con trỏ vào danh sách làm lại', () => {
     const f = cut('  function adoptData(nv) {', "    setStatus('Dữ liệu vừa được cập nhật (từ tab khác).');");
