@@ -405,16 +405,18 @@
   const tdpReady = (el, ms = 20000) => waitFor(() => el.options.length > 0 || s2DataLen(el) > 0, ms, 300, 'danh sách tổ dân phố').then(() => true, () => false);
   // (06/12) gốc của TB 1254: bộ nhớ danh mục VBDLIS trên máy (localStorage + IndexedDB “VBDLISDB”) ghi đã có bản mới nhất mà kho rỗng (0 tổ dân phố,
   // 0 đường) → mọi ô Tổ dân phố trống, gõ tìm chỉ ra nút “Thêm” → tiện ích từng thêm TRÙNG (phường Lục Nam: “Đồng Dinh” 27 lần, “Cẩm Lang” 9, “Nghè” 9…).
-  // Xóa cả hai rồi tải lại trang là trang nạp lại danh mục; mỗi 30 phút xóa tối đa 1 lần (lần sau chỉ báo)
+  // Xóa cả hai rồi tải lại trang là trang nạp lại danh mục; mỗi 2 phút xóa tối đa 1 lần (lần sau chỉ báo)
+  // (08/12 tối) danh mục lên bản mới 3 lần trong 25 phút (31988 → 31990, tỉnh thêm tổ dân phố), một lần về rỗng; chờ 30 phút thì cả đợt hỏng theo
   const dmVal = () => { try { const v = typeof GLOBAL !== 'undefined' && GLOBAL.utils && GLOBAL.utils.getFromLocal('DanhMuc'); return (v && v.value) || null; } catch (e) { return null; } };
   const dmTdpN = () => { const d = dmVal(); return d && Array.isArray(d.toDanPhos) ? d.toDanPhos.length : -1; };
   const DM_FIX_KEY = 'vbdlis-ln-dm-fix';
+  const DM_FIX_MS = 2 * 60 * 1000;
   const DM_FIXED = 'bộ nhớ danh mục VBDLIS trên máy hỏng (0 tổ dân phố) – đã xóa, tải lại trang để trang nạp lại danh mục';
   function dmFix() {
     if (dmTdpN() !== 0) return '';
     let last = 0;
     try { last = +localStorage.getItem(DM_FIX_KEY) || 0; } catch (e) {}
-    if (Date.now() - last < 30 * 60 * 1000) return ' – bộ nhớ danh mục VBDLIS trên máy vẫn trống: chờ trang nạp xong danh mục hoặc tải lại trang (F5)';
+    if (Date.now() - last < DM_FIX_MS) return ' – bộ nhớ danh mục VBDLIS trên máy vẫn trống: chờ trang nạp xong danh mục hoặc tải lại trang (F5)';
     try { localStorage.setItem(DM_FIX_KEY, String(Date.now())); localStorage.removeItem('VBDLISDB'); } catch (e) {}
     try { indexedDB.deleteDatabase('VBDLISDB'); } catch (e) {}
     return ' – ' + DM_FIXED;
@@ -431,8 +433,27 @@
   const s2Real = (el) => { const o = s2Opt(el); return o && Array.isArray(o.data) ? o.data.filter((x) => x && x.id !== '' && x.id != null && String(x.id) !== '0').length : 0; };
   // số tổ dân phố của phường/xã đang chọn theo danh mục trên máy (-1 = không biết)
   const dmTdpXa = (el) => { const d = dmVal(); const x = xaIdOf(el); return d && Array.isArray(d.toDanPhos) && x ? d.toDanPhos.filter((t) => String(t.xaId) === String(x)).length : -1; };
-  // ô Tổ dân phố đủ: có tổ dân phố thật / ô tìm qua máy chủ (không biết trước) / danh mục ghi phường/xã này không có tổ dân phố nào
-  const tdpFull = (el) => optN(el) > 0 || s2Real(el) > 0 || !!(s2Opt(el) || {}).ajax || dmTdpXa(el) === 0;
+  // (08/12 tối, đợt ddk_4: 0/67, mọi TB hỏng ở Hộ gia đình) phường/xã có hơn 100 tổ dân phố (phường Lục Nam 7444: 1.645) → VBDLIS “hạn chế hiển thị”:
+  // ô chỉ có dòng “--Chọn tổ dân phố--”, gõ chữ mới lọc ra; nhãn ô đổi thành “Tổ dân phố (Hạn chế hiển thị – Nhập nội dung để tìm kiếm)” hoặc có kính lúp.
+  // Nhãn đó chỉ hiện khi danh sách ĐÃ tải (hogiadinhchitietv2: ListToDanPho.length > 100) → coi là đủ.
+  // 1 = nhãn hạn chế hiển thị · 0 = có nhãn thường · -1 = không thấy nhãn
+  const TDP_HAN_CHE = 100;
+  function tdpNhan(el) {
+    for (let p = el && el.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
+      const lb = [...(p.querySelectorAll ? p.querySelectorAll('label') : [])].find((l) => low(l.textContent).includes('tổ dân phố'));
+      if (lb) return low(lb.textContent).includes('hạn chế hiển thị') || !!lb.querySelector('.fa-search') ? 1 : 0;
+    }
+    return -1;
+  }
+  // ô Tổ dân phố đủ: có tổ dân phố thật / ô tìm qua máy chủ (không biết trước) / danh mục ghi phường/xã này không có tổ dân phố nào /
+  // đang hạn chế hiển thị (nhãn báo; không thấy nhãn thì theo danh mục: phường/xã hơn 100 tổ dân phố)
+  const tdpFull = (el) => {
+    if (optN(el) > 0 || s2Real(el) > 0 || !!(s2Opt(el) || {}).ajax) return true;
+    const n = dmTdpXa(el);
+    if (n === 0) return true;
+    const nh = tdpNhan(el);
+    return nh === 1 || (nh === -1 && n > TDP_HAN_CHE);
+  };
   // tên các danh sách của cửa sổ còn trống ([] = đủ)
   function listsMissing(m) {
     const out = [];

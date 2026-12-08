@@ -56,11 +56,12 @@ describe('danh sách tổ dân phố chưa tải (TB 1254)', () => {
     expect(npLib).toMatch(/throw listsErr\(miss, 'Hộ gia đình', await closeNoSave\(hm\)\)/);
     expect(npLib).toMatch(/TDP_NOT_LOADED : `Danh sách/);
   });
-  it('bộ nhớ danh mục rỗng (0 tổ dân phố) thì không tìm, xóa bộ nhớ cho trang nạp lại, mỗi 30 phút một lần', () => {
+  it('bộ nhớ danh mục rỗng (0 tổ dân phố) thì không tìm, xóa bộ nhớ cho trang nạp lại, mỗi 2 phút một lần', () => {
     expect(npLib).toMatch(/if \(el\.name === 'toDanPhoId' && \(!\(await tdpReady\(el\)\) \|\| dmTdpN\(\) === 0\)\) throw new Error\(TDP_NOT_LOADED \+ dmFix\(\)\);/);
     const fix = /function dmFix\(\) \{[\s\S]*?\n  \}/.exec(npLib)![0];
     expect(fix).toMatch(/if \(dmTdpN\(\) !== 0\) return '';/);
-    expect(fix).toMatch(/30 \* 60 \* 1000/);
+    expect(fix).toMatch(/Date\.now\(\) - last < DM_FIX_MS/);
+    expect(npLib).toMatch(/const DM_FIX_MS = 2 \* 60 \* 1000;/);
     expect(fix).toMatch(/localStorage\.removeItem\('VBDLISDB'\)/);
     expect(fix).toMatch(/indexedDB\.deleteDatabase\('VBDLISDB'\)/);
     expect(npLib).toMatch(/if \(k >= LISTS_TRY \|\| dmTdpN\(\) === 0 \|\| resumed\) throw listsErr/);
