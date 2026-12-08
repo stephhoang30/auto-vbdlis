@@ -42,7 +42,8 @@ describe('hộp Thông báo trống', () => {
     expect(/const AUTO_DIALOGS = \[[^\]]*BLANK_DLG,?\s*\]/s.test(panel)).toBe(true);
   });
   it('bước Hộ gia đình của np-lib bấm lại khi cửa sổ không mở', () => {
-    expect(npLib).toMatch(/for \(let k = 0; k < 3 && !hm; k\+\+\)/);
+    // (08/12) vòng mở cửa sổ nay nằm trong openHgd (dùng lại khi phải đóng – mở lại vì danh sách chưa tải)
+    expect(npLib).toMatch(/for \(let k = 0; k < 3 && !m; k\+\+\)/);
   });
 });
 
@@ -50,8 +51,10 @@ describe('danh sách tổ dân phố chưa tải (TB 1254)', () => {
   it('sel2Search không tìm / không bấm “Thêm tổ dân phố” khi danh sách chưa tải', () => {
     expect(npLib).toMatch(/async function sel2Search\(el, text, log\) \{\s*must\(el, 'dropdown tìm kiếm'\);\s*if \(el\.name === 'toDanPhoId' && \(!\(await tdpReady\(el\)\)[^\n]*throw new Error\(TDP_NOT_LOADED/);
   });
-  it('Hộ gia đình: danh sách chưa tải thì đóng cửa sổ trước khi báo lỗi', () => {
-    expect(npLib).toMatch(/if \(tdpSel && !\(await tdpReady\(tdpSel\)\)\) \{[\s\S]{0,600}throw new Error\(TDP_NOT_LOADED/);
+  it('Hộ gia đình: danh sách chưa tải thì đóng cửa sổ (không lưu) trước khi báo lỗi', () => {
+    // (08/12) đóng – mở lại tối đa 3 lần (tests/engine/hop-thua-mo-lai.test.ts); lần cuối đóng rồi mới báo
+    expect(npLib).toMatch(/throw listsErr\(miss, 'Hộ gia đình', await closeNoSave\(hm\)\)/);
+    expect(npLib).toMatch(/TDP_NOT_LOADED : `Danh sách/);
   });
   it('bộ nhớ danh mục rỗng (0 tổ dân phố) thì không tìm, xóa bộ nhớ cho trang nạp lại, mỗi 30 phút một lần', () => {
     expect(npLib).toMatch(/if \(el\.name === 'toDanPhoId' && \(!\(await tdpReady\(el\)\) \|\| dmTdpN\(\) === 0\)\) throw new Error\(TDP_NOT_LOADED \+ dmFix\(\)\);/);
@@ -60,7 +63,8 @@ describe('danh sách tổ dân phố chưa tải (TB 1254)', () => {
     expect(fix).toMatch(/30 \* 60 \* 1000/);
     expect(fix).toMatch(/localStorage\.removeItem\('VBDLISDB'\)/);
     expect(fix).toMatch(/indexedDB\.deleteDatabase\('VBDLISDB'\)/);
-    expect(npLib).toMatch(/throw new Error\(TDP_NOT_LOADED \+ \(vis\(hm\)[^\n]*\+ dmFix\(\)\);/);
+    expect(npLib).toMatch(/if \(k >= LISTS_TRY \|\| dmTdpN\(\) === 0 \|\| resumed\) throw listsErr/);
+    expect(/const listsErr = [\s\S]*?dmFix\(\)\s*\);/.test(npLib)).toBe(true);
   });
   it('tên đã có trong danh mục của phường/xã thì không bấm “Thêm tổ dân phố”', () => {
     expect(npLib).toMatch(/const known = el\.name === 'toDanPhoId' && dmHasTdp\(xaIdOf\(el\), core, T\);/);
