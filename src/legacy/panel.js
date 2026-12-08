@@ -14677,7 +14677,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const CHAIN_WIN = [DON_MODAL, CHU_MODAL, THUA_MODAL, CHOOSER_MODAL, /^quy trinh xu ly\b/, /^tra ho so\b/];
   // cửa sổ của chuỗi mà 🤖 được tự đóng (không lưu) khi rời TB vừa tạm hoãn (chạy liên tục, 24/11) – cửa sổ khác thì không đụng
   // (08/12) + cửa sổ chọn GCN biến động (bấm Đóng → Đồng ý bỏ qua: AUTO_DIALOGS)
-  const CV_LEAVE_WIN = [...CHAIN_WIN, /^ket iso\b/, /^cap nhat du lieu phap ly\b/, /^luu kho ho so quet\b/, /^(thong tin )?ho so quet\b/, BD_WIN];
+  // (08/12 TB 1517) + cửa sổ Thông tin hộ gia đình (hỏng ở ô Tổ dân phố → TB tạm hoãn, cửa sổ còn mở làm cả lô dừng chờ bạn đóng)
+  const HGD_MODAL = /^((thong tin|them|moi|cap nhat|sua|chi tiet) )*ho gia dinh\b/;
+  const CV_LEAVE_WIN = [...CHAIN_WIN, HGD_MODAL, /^ket iso\b/, /^cap nhat du lieu phap ly\b/, /^luu kho ho so quet\b/, /^(thong tin )?ho so quet\b/, BD_WIN];
   // cửa sổ của chuỗi chỉ có nút, KHÔNG có ô nhập (Lưu kho hồ sơ quét, Hồ sơ quét, Cập nhật dữ liệu pháp lý) – bộ điền (dialogState) đếm là “hộp”
   // nhưng không phải hộp hỏi / báo của trang (soát 24/11: 🤖 tưởng hộp chưa dạy → đứng im, hoặc dừng chờ bạn bấm ▶). Chỉ số các hộp THẬT của một
   // kết quả dialogState / có hộp thật đang mở không
