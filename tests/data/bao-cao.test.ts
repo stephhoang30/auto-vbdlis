@@ -87,3 +87,43 @@ describe('baoCaoFile', () => {
     expect(await N.xlsxRows(bytes.buffer)).toEqual([['x < y & "z"', '1.5', '', 'đất']]);
   });
 });
+
+describe('sheet Hoãn - lỗi (08/12: thay file tb-loi tự tải mỗi lượt)', () => {
+  const st: Record<string, StageRec> = {
+    ...stage,
+    303: { tn: T(2026, 12, 4), hoan: { at: T(2026, 12, 7, 22), lyDo: '🤖 vướng ở bước “Lưu kho”' } },
+    302: { tnClick: T(2026, 12, 4) },
+  };
+  const err = { 303: { at: T(2026, 12, 7, 22) - 30000, text: 'Lỗi Lưu kho hồ sơ quét: tập tin DDK chưa được ký số' }, 301: { at: T(2026, 12, 1), text: 'cũ' } };
+
+  it('TB tạm hoãn kèm câu lỗi thật, TB bấm rồi chưa xác nhận; TB đã xong không vào', () => {
+    const r = N.baoCaoHoanRows(data, st, err);
+    expect(r.map((x) => [x.tb, x.tinhTrang, x.soThua])).toEqual([
+      ['302', 'Lỗi', 1],
+      ['303', 'Tạm hoãn', 1],
+      ['304', 'Tạm hoãn', 1],
+    ]);
+    expect(r[0].lyDo).toMatch(/đã bấm Lưu hồ sơ/);
+    expect(r[1].lyDo).toBe('🤖 vướng ở bước “Lưu kho” · Lỗi Lưu kho hồ sơ quét: tập tin DDK chưa được ký số');
+    expect(r[2].lyDo).toBe('chờ');
+  });
+
+  // file lưu không nén: đọc thẳng chữ trong gói
+  const txt = (b: Uint8Array) => new TextDecoder().decode(b);
+
+  it('file báo cáo có thêm sheet Hoãn - lỗi khi có TB hoãn / lỗi', async () => {
+    const f = N.baoCaoFile(data, st, { err });
+    expect(f.hoan).toBe(3);
+    expect(txt(f.bytes)).toContain(`name="${N.BC_HOAN_SHEET}"`);
+    expect(txt(f.bytes)).toContain('xl/worksheets/sheet2.xml');
+    expect(txt(f.bytes)).toContain('DDK chưa được ký số');
+    // sheet đầu vẫn đúng mẫu nhập của hệ thống
+    expect((await N.xlsxRows(f.bytes.buffer))[1]).toEqual(N.BC_COLS);
+  });
+
+  it('không có TB hoãn / lỗi thì chỉ một sheet', () => {
+    const f = N.baoCaoFile(data, { 301: stage[301] });
+    expect(f.hoan).toBe(0);
+    expect(txt(f.bytes)).not.toContain('xl/worksheets/sheet2.xml');
+  });
+});

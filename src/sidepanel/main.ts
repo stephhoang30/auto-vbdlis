@@ -13,6 +13,7 @@ import {
   exportDataCsv,
   importFiles,
   intakeScanFiles,
+  pdfSigned,
   isQueued,
   isScanFile,
   mergeScanQ,
@@ -757,6 +758,7 @@ async function addScan(files: File[]) {
   let added = 0;
   let same = 0;
   let i = 0;
+  const chuaKy: string[] = []; // file đơn (DDK) chưa ký số
   try {
     for (const g of good) {
       S.busy = `${++i} / ${good.length}`;
@@ -768,7 +770,9 @@ async function addScan(files: File[]) {
         continue;
       }
       const id = newScanId();
-      await chrome.storage.local.set({ [SCANF + id]: scanFileValue(f.type, bytesToB64(new Uint8Array(await f.arrayBuffer()))) });
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (g.kind === 'don' && !pdfSigned(bytes)) chuaKy.push(g.dirTb ? `TB ${g.dirTb}` : f.name);
+      await chrome.storage.local.set({ [SCANF + id]: scanFileValue(f.type, bytesToB64(bytes)) });
       q = validScanQ((await chrome.storage.local.get('scanQ')).scanQ); // máy điền có thể vừa lấy bớt tệp
       const m = mergeScanQ(q, [queueEntryFor(g, f, id)]);
       await chrome.storage.local.set({ scanQ: m.queue });
@@ -781,7 +785,9 @@ async function addScan(files: File[]) {
   S.busy = '';
   render();
   const note = [`+${added} tệp`, same ? `đã có ${same}` : '', bad.length ? `bỏ ${bad.length}` : ''].filter(Boolean).join(' · ');
-  toast(bad.length ? `${note}\n${bad.slice(0, 4).join('\n')}` : note, bad.length > 0);
+  const ky = chuaKy.length ? `${chuaKy.length} đơn chưa ký số, VBDLIS sẽ không cho Lưu kho: ${chuaKy.slice(0, 6).join(', ')}${chuaKy.length > 6 ? '…' : ''}` : '';
+  const more = [...bad.slice(0, 4), ky].filter(Boolean);
+  toast(more.length ? `${note}\n${more.join('\n')}` : note, more.length > 0);
 }
 
 async function removeScan(ids: string[] | null) {
@@ -842,9 +848,9 @@ function reportSheet() {
   if (!S.data.length) return;
   const c = baoCaoCount(S.data, S.stage);
   const run = (chi: 'xong' | 'tatca') => (ngayTB: string) => {
-    const f = baoCaoFile(S.data, S.stage, { chi, ngayTB });
+    const f = baoCaoFile(S.data, S.stage, { chi, ngayTB, err: S.err });
     download(f.name, f.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    toast(`${f.tb} hồ sơ · ${f.n} thửa`);
+    toast(`${f.tb} hồ sơ · ${f.n} thửa${f.hoan ? ` · ${f.hoan} hoãn, lỗi` : ''}`);
   };
   const btns: Sheet['btns'] = [];
   if (c.xong.thua) btns.push({ label: `Đã trả · ${c.xong.tb} hồ sơ · ${c.xong.thua} thửa`, pri: true, run: run('xong') });
