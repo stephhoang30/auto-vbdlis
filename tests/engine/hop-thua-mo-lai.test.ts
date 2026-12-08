@@ -42,6 +42,7 @@ function load(opts: { dm?: { toDanPhos: { xaId: string }[] } | null; xa?: string
     },
     dmVal: () => (opts.dm === undefined ? { toDanPhos: [{ xaId: '25' }, { xaId: '25' }] } : opts.dm),
     xaIdOf: () => opts.xa ?? '25',
+    low: (s: unknown) => String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(),
     TDP_NOT_LOADED: 'Danh sách tổ dân phố chưa tải (VBDLIS lỗi) – không thêm tổ dân phố mới',
     dmFix: () => '',
   };
@@ -89,6 +90,30 @@ describe('cửa sổ thửa đất / hộ gia đình: danh sách chưa tải th�
     expect(load({ dm: { toDanPhos: [{ xaId: '99' }] } }).listsMissing(win(['']))).toEqual([]);
     expect(load({ s2: { ajax: {} } }).listsMissing(win(['']))).toEqual([]);
     expect(load({ s2: { data: [{ id: '' }, { id: '5', text: 'Đồng Dinh' }] } }).listsMissing(win(['']))).toEqual([]);
+  });
+
+  // (08/12 tối) phường Lục Nam 7444 có 1.645 tổ dân phố > 100 → VBDLIS hạn chế hiển thị: ô chỉ có “--Chọn…--”, gõ mới lọc ra
+  const nhan = (text: string, kinhLup = false) => ({ textContent: text, querySelector: (s: string) => (s === '.fa-search' && kinhLup ? {} : null) });
+  const oTdp = (lb: unknown) => sel([''], { parentElement: { querySelectorAll: () => (lb ? [lb] : []), parentElement: null } });
+  const winTdp = (el: unknown): Win => ({
+    visible: true,
+    sel: { 'select[name="toDanPhoId"]': el, 'select[name="loaiMucDichSuDungId"]': sel(['', '11']), 'select[name="loaiNguonGocSuDungDatId"]': sel(['', '3']) },
+  });
+  const nhieu = { toDanPhos: Array.from({ length: 1645 }, () => ({ xaId: '25' })) };
+
+  it('hạn chế hiển thị: nhãn “Tổ dân phố (Hạn chế hiển thị …)” hoặc kính lúp → đủ, không mở lại', () => {
+    const f = load({ dm: nhieu });
+    expect(f.listsMissing(winTdp(oTdp(nhan('Tổ dân phố (Hạn chế hiển thị - Nhập nội dung để tìm kiếm)'))))).toEqual([]);
+    expect(f.listsMissing(winTdp(oTdp(nhan(' Tổ dân phố', true))))).toEqual([]);
+  });
+
+  it('nhãn thường mà ô chỉ có “--Chọn…--” → vẫn là chưa tải (lần mở hỏng), kể cả phường nhiều tổ dân phố', () => {
+    expect(load({ dm: nhieu }).listsMissing(winTdp(oTdp(nhan('Tổ dân phố'))))).toEqual(['tổ dân phố']);
+  });
+
+  it('không thấy nhãn: phường > 100 tổ dân phố → đủ; ≤ 100 → chưa tải', () => {
+    expect(load({ dm: nhieu }).listsMissing(winTdp(oTdp(null)))).toEqual([]);
+    expect(load().listsMissing(winTdp(oTdp(null)))).toEqual(['tổ dân phố']);
   });
 
   it('đóng không lưu: bấm Đóng, cửa sổ tắt → true', async () => {
