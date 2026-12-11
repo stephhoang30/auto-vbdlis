@@ -85,8 +85,8 @@ describe('bản vá ly-do-gon', () => {
     expect(engine).toContain("lyDo: by === 'auto' ? brGon((extra && extra.lyDo) || '') : (extra && extra.lyDo) || '',");
   });
 
-  it('thửa có GCN và đứng mãi một cửa sổ dùng câu mới', () => {
-    expect(engine).toContain('const lyDo1 = brGon(brLyDoGcn(tl, gcn));');
+  it('đứng mãi một cửa sổ dùng câu mới; thửa có GCN không còn tạm hoãn cả TB', () => {
+    expect(engine).not.toContain('const lyDo1 = brGon(brLyDoGcn(tl, gcn));');
     expect(engine).toContain("lyDo: `${h && h.why ? h.why : 'Đứng ở ' + w.kind}, tự làm lại ${RESUME_MAX} lần không qua`");
   });
 

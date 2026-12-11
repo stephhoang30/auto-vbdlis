@@ -45,17 +45,19 @@ describe('cửa sổ chọn GCN biến động: 🤖 không đứng chờ', () =
     expect(/const AUTO_DIALOGS = \[[^\]]*BD_SKIP,[^\]]*BLANK_DLG,?\s*\]/s.test(panel)).toBe(true);
   });
 
-  it('bdGuard: bấm Đóng xong thì Đồng ý hộp bỏ qua bước chọn GCN', () => {
-    const g = cut('    const bdGuard = async (tbx, tk, pendKey, c) => {', '    const dlgNow = async');
-    const close = g.indexOf("act('closeTop', { win: BD_WIN.source })");
+  it('bdGuard: bấm Đóng xong thì Đồng ý hộp bỏ qua bước chọn GCN; không đóng được thì thử các cách khác rồi mới hỏi bạn / tạm hoãn', () => {
+    const g = cut('    const bdSkipAns = async (shut) => {', '    const dlgNow = async');
     const yes = g.indexOf("act('answerDialog', { rules: [BD_SKIP], learned: [] })");
-    const still = g.indexOf('BD_WIN.test(modalKey(tp))) throw ask(');
-    expect(close).toBeGreaterThan(0);
-    expect(yes).toBeGreaterThan(close);
-    expect(still).toBeGreaterThan(yes);
+    const close = g.indexOf("act('closeTop', { win: BD_WIN.source })");
+    const more = g.indexOf("act('closeWin', { win: BD_WIN.source, k })");
+    const still = g.indexOf('if (!AUTO()) throw ask(');
+    expect(yes).toBeGreaterThan(0);
+    expect(close).toBeGreaterThan(yes);
+    expect(more).toBeGreaterThan(close);
+    expect(still).toBeGreaterThan(more);
   });
 
-  it('sau “Lưu hồ sơ thành công”: vòng chờ nút Xử lý hồ sơ gọi bdGuard (tạm hoãn TB, làm TB khác)', () => {
+  it('sau “Lưu hồ sơ thành công”: vòng chờ nút Xử lý hồ sơ gọi bdGuard (đóng cửa sổ chọn GCN, chờ tiếp)', () => {
     const f = cut("cur = step('Chờ màn hình hồ sơ (nút “Xử lý hồ sơ”)');", 'await runHoso(true);');
     expect(f).toMatch(/for \(let i = 0; i < 50 && !hv; i\+\+\) \{[\s\S]*?await bdGuard\(tb, '', '', cur\);[\s\S]*?hv = /);
   });
@@ -73,11 +75,11 @@ describe('cửa sổ chọn GCN biến động: 🤖 không đứng chờ', () =
     expect(run).toMatch(/if \(top0 && BD_WIN\.test\(k0\)\) \{[\s\S]*?fromAuto\.startsWith\('bd:'\)[\s\S]*?await bdGuard\(tb, '', '', cur\);/);
   });
 
-  it('(08/12 TB 1528) trước “Xử lý hồ sơ”: cửa sổ chọn GCN hiện chậm, bộ điền đếm là hộp → bdGuard, không hỏi bạn', () => {
+  it('(08/12 TB 1528) trước “Xử lý hồ sơ”: cửa sổ chọn GCN hiện chậm, bộ điền đếm là hộp → bdGuard đóng rồi xem lại hộp, không hỏi bạn', () => {
     const f = cut('    const openQt = async (wantSo) => {', "cur = step('Bấm “Xử lý hồ sơ”');");
-    const d0 = f.indexOf('const d0 = await dlgNow([], true);');
+    const d0 = f.indexOf('let d0 = await dlgNow([], true);');
     const bd = f.indexOf("if (d0 && BD_WIN.test(norm(d0.title || d0.text || '')", d0);
-    const guard = f.indexOf("await bdGuard(tb, '', '', cur);", bd);
+    const guard = f.indexOf("if (await bdGuard(tb, '', '', cur)) d0 = await dlgNow([], true);", bd);
     const ask = f.indexOf('if (d0) throw ask(', d0);
     expect(d0).toBeGreaterThan(0);
     expect(bd).toBeGreaterThan(d0);

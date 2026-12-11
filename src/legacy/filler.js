@@ -993,8 +993,10 @@
         return { ...base, ...readThuaTable() };
       case 'bdRead': {
         // (3.1.13) cửa sổ “Chọn giấy chứng nhận thực hiện biến động”: đọc các dòng GCN (số phát hành, số vào sổ, ngày vào sổ) – chỉ đọc, không bấm
-        const m = topModal();
-        if (!m || !/^chon giay chung nhan\b.*bien dong/.test(titleKey(modalTitle(m)))) return { ...base, ok: false };
+        // (11/12, theo 3.5.2) tìm trong MỌI cửa sổ đang mở (cửa sổ chọn GCN có thể lồng trong cửa sổ thửa, không nằm trên cùng)
+        const m =
+          [...document.querySelectorAll(MODAL_SEL)].filter((x) => isVisible(x) && !x.closest('#' + PANEL_HOST) && /^chon giay chung nhan\b.*bien dong/.test(titleKey(modalTitle(x)))).pop() || null;
+        if (!m) return { ...base, ok: false };
         const rows = [];
         for (const t of m.querySelectorAll('table')) {
           if (!isVisible(t)) continue;
@@ -1222,6 +1224,78 @@
         if (!/^javascript:/i.test((bs[0].getAttribute('href') || '').trim())) noNav(bs[0]);
         bs[0].click();
         return { ...base, ok: true, btn: said };
+      }
+      case 'closeWin': {
+        // (11/12, theo 3.5.2 – Điền Nhanh 07/12: cửa sổ “Chọn giấy chứng nhận thực hiện biến động” tiện ích không tự bấm được “Đóng”) – đóng cửa sổ có tên khớp
+        // msg.win (tìm trong MỌI cửa sổ đang mở, kể cả cửa sổ lồng trong cửa sổ thửa), KHÔNG lưu, theo nhiều cách (msg.k = lần thử 0..4):
+        // 0: nút chữ Đóng / Hủy bỏ / Hủy / Thoát / Quay lại (nhiều nút thì nút cuối – nút ở chân cửa sổ); 1: nút × / biểu tượng đóng của khung
+        // (bootstrap, kendo, jquery-ui, layui, bootbox, fa-times…); 2: như 0/1 nhưng bấm đủ chuỗi sự kiện chuột (pointerdown → mouseup → click);
+        // 3: phím Esc; 4: ẩn cửa sổ bằng nút data-dismiss của khung. Không bấm nút Chọn / Lưu / Đồng ý. Trả về chữ các nút thấy được (để báo lỗi).
+        const re = new RegExp(msg.win || '.');
+        const all = [...document.querySelectorAll(MODAL_SEL)].filter((m) => isVisible(m) && !m.closest('#' + PANEL_HOST) && re.test(titleKey(modalTitle(m))));
+        const inner = all.filter((m) => !all.some((o) => o !== m && m.contains(o)));
+        const m = inner[inner.length - 1];
+        if (!m) return { ...base, ok: false, open: false, why: 'không thấy cửa sổ' };
+        const vis = [...m.querySelectorAll('button, a, [role="button"], input[type="button"], .btn, span.k-icon, i')].filter((x) => isVisible(x) && !x.closest('#' + PANEL_HOST));
+        const btns = vis.map((x) => (x.value || x.textContent || x.getAttribute('title') || x.getAttribute('aria-label') || x.className || '').replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean).slice(0, 15);
+        const k = +msg.k || 0;
+        const BAD = /^(chon|luu|dong y|xac nhan|ghi|cap nhat|them|thuc hien|ok)$/;
+        const byText = () => {
+          const c = buttonsByText(['Đóng', 'Hủy bỏ', 'Hủy', 'Thoát', 'Quay lại', 'Đóng lại'], m, []).filter((x) => !realLink(x));
+          return c.length ? c[c.length - 1] : null;
+        };
+        const byIcon = () => {
+          const sel =
+            '.close, .btn-close, [data-dismiss="modal"], [data-bs-dismiss="modal"], [aria-label="Close"], [aria-label="Đóng"], [title="Đóng"], [title="Close"], .k-window-action, .k-i-close, .k-i-x, .ui-dialog-titlebar-close, .bootbox-close-button, .layui-layer-close, .fa-times, .fa-close, .fa-xmark, .glyphicon-remove, .icon-close';
+          const c = [...m.querySelectorAll(sel)].filter((x) => isVisible(x) && !BAD.test(normBtn(x.textContent || '')));
+          if (!c.length) return null;
+          const el = c[0];
+          return el.closest('button, a, [role="button"], .k-window-action') || el;
+        };
+        const fire = (el) => {
+          const r = el.getBoundingClientRect();
+          const o = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+          try {
+            el.dispatchEvent(new PointerEvent('pointerdown', o));
+          } catch (e) {}
+          el.dispatchEvent(new MouseEvent('mousedown', o));
+          try {
+            el.dispatchEvent(new PointerEvent('pointerup', o));
+          } catch (e) {}
+          el.dispatchEvent(new MouseEvent('mouseup', o));
+          el.dispatchEvent(new MouseEvent('click', o));
+        };
+        let el = null;
+        let how = '';
+        if (k === 0) (el = byText()), (how = 'nút chữ');
+        else if (k === 1) (el = byIcon()), (how = 'nút ×');
+        else if (k === 2) (el = byText() || byIcon()), (how = 'chuỗi sự kiện chuột');
+        else if (k === 3) {
+          const o = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+          for (const t of [m, document.activeElement || document.body, document]) {
+            try {
+              t.dispatchEvent(new KeyboardEvent('keydown', o));
+              t.dispatchEvent(new KeyboardEvent('keyup', o));
+            } catch (e) {}
+          }
+          return { ...base, ok: true, btn: 'phím Esc', btns };
+        } else {
+          el = m.querySelector('[data-dismiss="modal"], [data-bs-dismiss="modal"], .close');
+          how = 'data-dismiss';
+        }
+        if (!el) return { ...base, ok: false, open: true, why: `không thấy nút (${how})`, btns };
+        if (BAD.test(normBtn(el.value || el.textContent || ''))) return { ...base, ok: false, open: true, why: 'nút không được phép bấm', btns };
+        const said = (el.value || el.textContent || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim() || '×';
+        if (!/^javascript:/i.test((el.getAttribute('href') || '').trim())) noNav(el);
+        if (k === 2) fire(el);
+        else el.click();
+        return { ...base, ok: true, btn: `${said} (${how})`, btns };
+      }
+      case 'winOpen': {
+        // (11/12, theo 3.5.2) có cửa sổ tên khớp msg.win đang mở không (tìm trong MỌI cửa sổ, kể cả cửa sổ lồng / không nằm trên cùng)
+        const re = new RegExp(msg.win || '.');
+        const hit = [...document.querySelectorAll(MODAL_SEL)].some((m) => isVisible(m) && !m.closest('#' + PANEL_HOST) && re.test(titleKey(modalTitle(m))));
+        return { ...base, open: hit };
       }
       case 'tplClick': {
         // tab Trường: bấm MỘT nút bạn đã tích. Bước 1 (dry): tìm đúng cửa sổ + đúng nút (id / chữ + thứ tự), đánh dấu nút bằng token;

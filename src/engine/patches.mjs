@@ -177,8 +177,8 @@ export const patches = [
     name: 'ly-do-gon',
     // Lý do tạm hoãn (người dùng 05/12: “báo lỗi nội dung phải ngắn gọn chính xác, đúng điểm lỗi”, không icon). Bản cũ chỉ ghi
     // “🤖 vướng ở bước “X” – xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn để 🤖 làm lại”, câu lỗi thật mất khi lần chạy sau xóa dòng báo.
-    // Nay: “X: câu lỗi thật” (brLyDo); mọi lý do máy tự ghi đi qua brGon (bỏ icon, lời dặn, số giấy tờ); thửa đã có GCN ghi rõ tờ, thửa,
-    // số GCN. Lý do bạn tự gõ giữ nguyên. Hàm brGon, brLyDo, brLyDoGcn ở bridge.js.
+    // Nay: “X: câu lỗi thật” (brLyDo); mọi lý do máy tự ghi đi qua brGon (bỏ icon, lời dặn, số giấy tờ). Lý do bạn tự gõ giữ nguyên.
+    // Hàm brGon, brLyDo ở bridge.js. (11/12) Thửa đã có GCN không còn tạm hoãn cả TB (bỏ riêng thửa đó) nên bỏ bản vá câu GCN.
     apply(src) {
       src = replaceExact(src, '  const nsReason = (c) => {\n', '  const nsReason = (c, m) => {\n', 1, 'ly-do-gon/ham');
       src = replaceExact(
@@ -202,13 +202,6 @@ export const patches = [
         "      s.hoan = { at: now, lyDo: by === 'auto' ? brGon((extra && extra.lyDo) || '') : (extra && extra.lyDo) || '', ",
         1,
         'ly-do-gon/ghi'
-      );
-      src = replaceExact(
-        src,
-        "      const lyDo1 = `Thửa biến động${tl ? ' ' + tl : ''}: đã có GCN${gcn ? ' (' + gcn + ')' : ''} – VBDLIS hỏi “Chọn giấy chứng nhận thực hiện biến động”, tiện ích không nhập thửa này; xem lại rồi bỏ tạm hoãn`;\n",
-        '      const lyDo1 = brGon(brLyDoGcn(tl, gcn)); // đúng chữ đã ghi (markStage cũng làm gọn) → old.includes(lyDo1) không ghi trùng\n',
-        1,
-        'ly-do-gon/gcn'
       );
       return replaceExact(
         src,
