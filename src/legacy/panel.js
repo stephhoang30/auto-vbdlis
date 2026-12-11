@@ -732,7 +732,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           .join('')}</select><span></span></div>
         <label class="opt"><input type="checkbox" id="optLienMach"${S.opts.lienMach !== false ? ' checked' : ''}> <b>⚡ Liền mạch</b> (mặc định bật): 🤖 chạy như không có người ngồi máy – rê / lăn chuột để xem không làm 🤖 dừng chờ; đứng yên / lỗi thì 8–10 giây sau tự làm tiếp (tắt: chờ 20 giây – 3 phút như cũ)</label>
         <label class="opt"><input type="checkbox" id="optThuTT"${S.opts.thuThucThi ? ' checked' : ''}> Chạy thử: chọn sẵn đúng người rồi DỪNG ở “Thực thi” / “Trả hồ sơ” để tôi tự bấm (nên bật cho 1–2 hồ sơ đầu trên VBDLIS thật)</label>
-        <label class="opt"><input type="checkbox" id="optTuISO"${S.opts.tuISO === true ? ' checked' : ''}> <b>Tự Kết ISO</b> (mặc định tắt): hồ sơ lãnh đạo trả về, Quy trình chỉ còn thiếu “Kết ISO” → 🤖 tự bấm Xử lý tác vụ → Thực hiện → Đồng ý, tích “Đã xử lý”, rồi chuyển bước Trả kết quả, Trả hồ sơ. Tắt: bạn tự Kết ISO như cũ</label>
+        <label class="opt"><input type="checkbox" id="optTuISO"${S.opts.tuISO !== false ? ' checked' : ''}> <b>Tự Kết ISO</b> (mặc định bật): hồ sơ lãnh đạo trả về, Quy trình chỉ còn thiếu “Kết ISO” → 🤖 tự bấm Xử lý tác vụ → Thực hiện → Đồng ý, tích “Đã xử lý”, rồi chuyển bước Trả kết quả, Trả hồ sơ. Tắt: bạn tự Kết ISO như cũ</label>
         <label class="opt"><input type="checkbox" id="optSangTB"${S.opts.tuSangTB !== false ? ' checked' : ''}> Chuyển lãnh đạo xong thì tự sang TB chưa làm tiếp theo (bấm “Về trang tiếp nhận hồ sơ”, tiếp nhận luôn)</label>
       </div>`,
     chu: (tb) =>
@@ -2555,7 +2555,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // ---------- “🤖 Tự động hết” (bạn bật, 22/11) ----------
   // Bật: tiện ích tự chạy khi mở màn hình Tiếp nhận (trống) / Nhập đơn đăng ký / Quy trình xử lý, và TỰ BẤM Lưu thửa, Lưu chủ,
   // Đồng ý các hộp hỏi đã biết, Lưu hồ sơ, Lưu thông tin đăng ký, Hoàn tất, tác vụ 2–3. Ô lệch / hộp hỏi lạ / lỗi → dừng, kêu ting chờ bạn.
-  // Kết ISO: chuỗi tự động chỉ làm khi bạn bật “Tự Kết ISO” (S.opts.tuISO, mặc định tắt – bạn yêu cầu 23/11).
+  // Kết ISO: chuỗi tự động chỉ làm khi “Tự Kết ISO” bật (S.opts.tuISO; 23/11 mặc định tắt, 11/12 bạn chọn mặc định bật như Điền Nhanh 3.5.x –
+  // bạn đã tự tắt thì vẫn tắt).
   // chỉ ở ĐÚNG tab bạn bật (tbAutoTab) – tab VBDLIS khác coi như tắt (không tự chạy, không tự bấm).
   // S.tabId: undefined = đang hỏi tiện ích (chưa tự chạy), null = không biết tab (trang thử nghiệm) → coi là đúng tab
   const AUTO = () =>
@@ -2628,7 +2629,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // 🤖 bật thì coi như bật cả 3 ô “Nhập chủ / Lưu kho hồ sơ quét / Quy trình xử lý tự động” (không sửa lựa chọn của bạn – tắt 🤖 là về như cũ)
   const optOn = (k) => AUTO() || S.opts[k] !== false;
   // bạn bật “Tự Kết ISO” (23/11) và 🤖 đang bật ở tab này → 🤖 tự Kết ISO khi Quy trình chỉ còn thiếu Kết ISO
-  const isoAuto = () => AUTO() && S.opts.tuISO === true;
+  const isoAuto = () => AUTO() && S.opts.tuISO !== false;
   // vừa chuyển lãnh đạo (15 phút) – không tính mốc suy ra từ Quy trình 5 tác vụ (hồ sơ lãnh đạo đã trả về)
   const ldRecent = (s) => !!(s && s.ld && s.ldBy !== 'kq' && Date.now() - s.ld < 15 * 60 * 1000);
   // hồ sơ đang ở chặng cuối: lãnh đạo đã trả về / đã sang bước Trả kết quả / đang Trả hồ sơ – chưa trả hồ sơ
@@ -2722,6 +2723,45 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     t = t.split(' – ')[0].replace(/^Tải lên .+$/, 'Tải lên file quét').replace(/^(Chủ \d+):.*$/, '$1').replace(/\d{9,}/g, '…');
     if (t.length > 80) t = t.slice(0, 80) + '…';
     return `🤖 vướng ở bước “${t || 'tự động'}” – xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn để 🤖 làm lại`;
+  };
+  // (11/12, theo 3.5.0 của VBDLIS Điền Nhanh) chữ thông báo lỗi của trang (toast) trong `sinceMs` gần nhất, để ghi kèm lý do tạm hoãn cho đúng chỗ
+  // lỗi. Tối đa 2 câu khác nhau, 160 ký tự; dãy số dài (số giấy tờ) thay bằng “…”. Không có → ''
+  const pageMsgRecent = (sinceMs = 20000) => {
+    const now = Date.now();
+    const u = [];
+    for (const x of S.toasts || []) {
+      if (now - x.t > sinceMs || !toastBad(x)) continue;
+      const r = String(x.raw || x.text || '').replace(/\s+/g, ' ').replace(/\d{9,}/g, '…').trim();
+      if (r && !u.includes(r)) u.push(r);
+    }
+    return u.slice(-2).join(' | ').slice(0, 160);
+  };
+  // (11/12, theo 3.5.0) hộp hỏi 🤖 không tự trả lời được: chờ 3 giây rồi bấm nút phủ định (từng nút một, KHÔNG bấm Đồng ý / Lưu)
+  const POP_MS = 3000;
+  const NEG_BTNS = ['Không', 'Hủy bỏ', 'Hủy', 'Đóng', 'Thoát', 'Bỏ qua'];
+  // (11/12, theo 3.5.0) chữ của hộp đang hiện (tiêu đề + nội dung); không có hộp thì câu lỗi trang 20 giây gần nhất. Bỏ chữ nút ở cuối, che dãy
+  // số dài, tối đa 200 ký tự – ghi vào lý do tạm hoãn
+  const popupText = async () => {
+    const clean = (x) =>
+      String(x || '')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*(Đồng ý|ĐỒNG Ý|Không|KHÔNG|Hủy bỏ|Hủy|Đóng|OK|Thoát|Bỏ qua|Xác nhận)(\s+(Đồng ý|ĐỒNG Ý|Không|KHÔNG|Hủy bỏ|Hủy|Đóng|OK|Thoát|Bỏ qua|Xác nhận))*\s*$/, '')
+        .replace(/\d{9,}/g, '…')
+        .trim();
+    try {
+      const d = (await act('dialogState')).find((x) => x.open);
+      if (d) {
+        const ts = d.titles || [];
+        const xs = d.texts || [];
+        const parts = [];
+        for (let i = 0; i < Math.max(ts.length, xs.length); i++) {
+          const t = clean([ts[i], xs[i] && xs[i] !== ts[i] ? xs[i] : ''].filter(Boolean).join(': '));
+          if (t && !parts.includes(t)) parts.push(t);
+        }
+        if (parts.length) return parts.join(' | ').slice(0, 200);
+      }
+    } catch (e) {}
+    return pageMsgRecent(20000);
   };
   // hộp báo LỖI bạn đã dạy (tab Trường) vừa được bấm theo mẫu → bước đang làm chưa xong (không coi là đã qua): báo lỗi để TB này tạm hoãn
   const taughtErr = (hit) => new Error(`trang báo lỗi “${String(hit.title || '').slice(0, 60)}” – tiện ích đã bấm “${hit.btn}” theo hộp bạn dạy; bước này chưa xong`);
@@ -3210,6 +3250,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           needYou('Trang đang hỏi – bạn trả lời');
           shown = true;
         }
+        // (11/12, theo 3.5.0) 🤖: hộp chưa dạy quá 3 giây → tạm hoãn TB (bấm nút phủ định), làm TB khác – trước: chờ bạn tới 20 phút
+        if (fromAuto && AUTO() && tb && Date.now() - t0 >= POP_MS) await popupLeave(tb, `trang hỏi “${d.titles[0]}”`, '', c);
         if (Date.now() - t0 > WAIT_MAX_MS) throw new Error('chờ trả lời hộp hỏi của trang quá 20 phút – đã dừng');
         await sleep(800);
       }
@@ -3416,6 +3458,23 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const f = (await act('donHas', { kind: it.kind, values: it.values })).find((x) => x.ok);
       return f ? !!f.has : null; // null = cửa sổ “Nhập đơn đăng ký” không nằm trên cùng
     };
+    // (11/12, theo 3.5.7) như donHas nhưng chờ trang lắng (trang lưu chậm, cây đơn nạp lại sau): có → true ngay; không thì đọc 2 lần giống nhau lúc
+    // trang không “Đang xử lý…” mới trả false; tối đa 12 giây
+    const donHasSettled = async (it) => {
+      let prev;
+      let same = 0;
+      for (const t0 = Date.now(); Date.now() - t0 < 12000 * slowK(); ) {
+        stopIf();
+        const h = await donHas(it);
+        if (h === true || h === null) return h;
+        if (!pageWorking() && h === prev) {
+          if (++same >= 2) return h;
+        } else same = 0;
+        prev = h;
+        await sleep(500);
+      }
+      return prev === undefined ? null : prev;
+    };
     // ngữ cảnh cho các bước Quy trình xử lý (runQuyTrinh / runScan)
     const qtCtx = {
       step: (t) => (cur = step(t)),
@@ -3560,6 +3619,38 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       const skippedThua = () => items.filter((it) => it.kind === 'thua' && (it.sk || skippedNow.has(it.key)));
       // Xã Lục Nam: chủ thứ nhất = “Thêm → Hộ gia đình” → Tổ dân phố theo thôn → “+ Chủ hộ” → Lưu (bước của tool Lục Nam cũ,
       // np-lib.js); người đồng sử dụng sau đó vẫn “Thêm → Cá nhân”. Đơn đã có CCCD chủ 1 → bỏ qua (chạy lại không thêm trùng)
+      // (11/12, theo 3.5.6) 🤖: mọi thửa của TB đã biết là trùng trong TB / đã nhập ở TB khác / lần trước VBDLIS không nhận → đơn sẽ không có thửa
+      // nào: tạm hoãn NGAY, không thêm chủ / Hộ gia đình, không mở cửa sổ thửa (trước: thêm chủ xong mới biết, và thửa đã nhập ở TB khác thì đơn
+      // còn được lưu không có thửa). Thửa “lần trước bỏ qua” mà đơn đã có (bạn tự thêm) → làm như cũ
+      if (fromAuto && AUTO()) {
+        const thua0 = items.filter((x) => x.kind === 'thua');
+        if (thua0.length && !noId.length && thua0.every((x) => x.sk)) {
+          await waitDialogs(cur);
+          let have0 = false;
+          for (const x of thua0) if (x.sk.kind === 'boQua' && (await donHas(x)) === true) have0 = true;
+          if (!have0) {
+            const id = String(tb.tb);
+            const lyDo1 =
+              'Đơn không có thửa: ' +
+              thua0
+                .map(
+                  (x) =>
+                    `tờ ${x.t.soTo} thửa ${x.t.soThua} ${x.sk.kind === 'other' ? x.sk.why : x.sk.kind === 'list' ? 'trùng trong TB' : bdWhy(id, `${x.t.soThua}/${x.t.soTo}`) || 'VBDLIS không nhận lần trước'}`
+                )
+                .join(', ');
+            const old = ((S.stage[id] || {}).hoan || {}).lyDo || '';
+            markStage(id, 'hoan', 'auto', { lyDo: old && !old.includes(lyDo1) ? old + ' · ' + lyDo1 : lyDo1 });
+            try {
+              await stageChain;
+            } catch (e) {}
+            S.cvLeave = { tb: id, at: Date.now(), now: 1 }; // 🤖 đóng cửa sổ của TB này (không lưu), làm TB khác
+            setEvt(`⏸ TB ${esc(id)} – ${esc(whoOf(tb))}: ${esc(lyDo1)} – 🤖 làm TB khác.`, true);
+            const e = new Error(`${lyDo1} → đã tạm hoãn TB ${id} – 🤖 làm TB khác`);
+            e.hoanSkip = true;
+            throw e;
+          }
+        }
+      }
       const hgdIt = isNP() ? items.find((x) => x.key === 'chu0') : null;
       if (hgdIt && !(hgdIt.gaps && hgdIt.gaps.length)) {
         stopIf();
@@ -3597,8 +3688,18 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             await sleep(1500);
             r0 = await send({ type: 'vbdlis-ln-np-lib', step: 'B_addHGD', args: hgdArgs });
           }
-          if (!r0 || !r0.ok) throw new Error('Thêm Hộ gia đình / Chủ hộ: ' + ((r0 && r0.error) || 'không chạy được'));
-          cur.ok((r0.data && r0.data.skipped ? 'đã có trong đơn' : 'đã thêm Hộ gia đình + Chủ hộ, đã Lưu') + ((r0.log || []).length ? ' · ' + r0.log.slice(-3).join(' · ') : ''));
+          if (!r0 || !r0.ok) {
+            // (11/12, theo 3.5.7) vẫn “Hết thời gian chờ” (trang lưu chậm) → chờ trang lắng rồi xem lại cây đơn: đã có chủ hộ → làm tiếp
+            let hgdOk = false;
+            if (r0 && /het thoi gian cho/.test(norm(r0.error || ''))) {
+              cur.wait('Lưu Hộ gia đình chậm, xem lại đơn đã có chủ hộ chưa…');
+              await waitDialogs(cur);
+              hgdOk = (await donHasSettled(hgdIt)) === true;
+            }
+            if (!hgdOk) throw new Error('Thêm Hộ gia đình / Chủ hộ: ' + ((r0 && r0.error) || 'không chạy được'));
+            cur.ok('Lưu Hộ gia đình chậm nhưng đơn đã có chủ hộ, làm tiếp');
+          } else
+            cur.ok((r0.data && r0.data.skipped ? 'đã có trong đơn' : 'đã thêm Hộ gia đình + Chủ hộ, đã Lưu') + ((r0.log || []).length ? ' · ' + r0.log.slice(-3).join(' · ') : ''));
           await sleep(800);
         }
       }
@@ -3751,10 +3852,18 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         let stuck = false;
         let tonTai = null; // trang báo thửa đã tồn tại → đã trả lời hộp (Bỏ qua / Đồng ý…), đóng cửa sổ
         let tonAsk = '';
+        let popAt = 0; // (11/12, theo 3.5.0) lúc hộp hỏi 🤖 không tự trả lời được bắt đầu hiện – quá 3 giây thì tạm hoãn TB, làm TB khác
         for (;;) {
           stopIf();
           if (it.kind === 'thua') {
-            await bdGuard(tb, it.tk, pendKey, cur); // cửa sổ chọn GCN biến động → tạm hoãn TB
+            {
+              const bdx = await bdGuard(tb, it.tk, pendKey, cur); // cửa sổ chọn GCN biến động → đóng, bỏ qua thửa này, nhập tiếp thửa khác
+              if (bdx) {
+                tonTai = bdx;
+                tAct = Date.now();
+                continue;
+              }
+            }
             const ex = await thuaTonTai(it.win);
             if (ex && ex.stuck && ex.hoi) await tonHoan(tb, it.tk, pendKey, cur, it.win, ex.text); // hộp hỏi tồn tại thửa → tạm hoãn TB
             if (ex && ex.stuck) {
@@ -3762,6 +3871,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
                 tonAsk = ex.text;
                 cur.wait(`trang báo “${ex.text}” – tiện ích không tự trả lời hộp này (chỉ bấm “Bỏ qua”, hoặc “Đồng ý” / “Đóng” / “OK” của hộp chỉ báo một nút, không hỏi) – bạn tự trả lời / đóng cửa sổ thửa`);
                 needYou('Thửa đã tồn tại – bạn xem', 'bad');
+              }
+              if (fromAuto && AUTO()) {
+                if (!popAt) popAt = Date.now();
+                else if (Date.now() - popAt >= POP_MS) await popupLeave(tb, `trang hỏi “${ex.text}”`, pendKey, cur);
               }
               if (Date.now() - t0 > WAIT_MAX_MS) throw new Error('chờ bạn trả lời hộp “thửa đã tồn tại” quá 20 phút – đã dừng; bấm “Chạy cả TB” để làm tiếp');
               await sleep(1000);
@@ -3786,6 +3899,11 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             continue;
           }
           if (d || pageWorking()) tAct = Date.now(); // trang đang hỏi / đang xử lý → chưa tính là kẹt
+          if (d && fromAuto && AUTO()) {
+            // (11/12, theo 3.5.0) hộp 🤖 không tự trả lời được → 3 giây sau tạm hoãn TB (bấm nút phủ định), làm TB khác. Đã bấm Lưu thì giữ dấu
+            if (!popAt) popAt = Date.now();
+            else if (Date.now() - popAt >= POP_MS) await popupLeave(tb, `trang hỏi “${d.titles[0]}”`, autoSaved && !tonTai ? '' : pendKey, cur);
+          } else if (!d) popAt = 0;
           if (retrySave && USER.btnAt > t0 && USER.btn === 'luu') retrySave = false; // bạn đã tự bấm Lưu → không bấm thêm
           if (retrySave && !d && !tonTai && !tonAsk && !stuck && fromAuto && AUTO() && Date.now() - USER.at > 2000 && !pageWorking()) {
             retrySave = false;
@@ -3822,23 +3940,25 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
               needYou(`Xem cửa sổ – ${it.label}`, 'bad');
             }
           }
-          // 🤖 chạy liên tục (soát 24/11): đã bấm Lưu mà cửa sổ vẫn mở 30 giây sau động tĩnh cuối của trang (không hộp, không “Đang xử lý…”)
-          // → không đứng chờ bạn 20 phút: TB này tạm hoãn, 🤖 đóng cửa sổ (không lưu), làm TB khác. GIỮ dấu “đã bấm Lưu” (lần sau đơn chưa có
-          // mục này thì hỏi bạn, không thêm lần 2); thửa đã tồn tại (không lưu) thì bỏ dấu
-          if (autoSaved && stuck && !d && fromAuto && AUTO() && Date.now() - tAct > 30000 * slowK()) {
-            if (tonTai) {
-              delete S.done[pendKey];
-              saveUi();
-            }
-            throw new Error(`đã bấm “Lưu” nhưng cửa sổ ${it.kind === 'chu' ? 'chủ' : 'thửa'} chưa đóng (trang báo lỗi / thiếu ô?) – 🤖 không đứng chờ bạn`);
-          }
+          // 🤖 chạy liên tục: đã bấm Lưu mà cửa sổ vẫn mở (không hộp, không “Đang xử lý…”) → không đứng chờ bạn: (11/12, theo 3.5.0) 3 giây sau lúc
+          // báo kẹt (trước: 30 giây) TB này tạm hoãn (lý do kèm câu trang báo), 🤖 đóng cửa sổ (không lưu), làm TB khác. GIỮ dấu “đã bấm Lưu” (lần
+          // sau đơn chưa có mục này thì hỏi bạn, không thêm lần 2); thửa đã tồn tại (không lưu) thì bỏ dấu
+          if (autoSaved && stuck && !d && fromAuto && AUTO() && Date.now() - tAct > 8000 * slowK() + POP_MS)
+            await holdLeave(
+              tb,
+              `Cửa sổ ${it.kind === 'chu' ? 'chủ' : 'thửa'} không đóng sau khi bấm Lưu`,
+              tonTai ? pendKey : '',
+              cur,
+              `đã bấm “Lưu” nhưng cửa sổ ${it.kind === 'chu' ? 'chủ' : 'thửa'} chưa đóng (trang báo lỗi / thiếu ô?)`
+            );
           if (Date.now() - t0 > WAIT_MAX_MS) throw new Error('chờ bấm Lưu quá 20 phút – đã dừng; bấm “Chạy cả TB” để làm tiếp');
           await sleep(1000);
         }
         stopNeed();
         // đã vào đơn chưa (cây Chủ sử dụng / Thửa đất và tài sản – trang có thể nạp lại chậm)
         let ok = false;
-        for (let k = 0; k < 16 && !ok; k++) {
+        // (11/12, theo 3.5.6) trang đã báo thửa tồn tại / biến động → chỉ xem lại 1,5 giây (trước: 8 giây) rồi bỏ qua thửa
+        for (let k = 0; k < (tonTai ? 3 : 16) && !ok; k++) {
           await sleep(500);
           ok = await donHas(it);
           if (ok === null) {
@@ -4126,12 +4246,88 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       e.hoanSkip = true;
       throw e;
     };
-    // cửa sổ “Chọn giấy chứng nhận thực hiện biến động” đang mở → ⏸ tạm hoãn TB (lý do: thửa biến động + GCN), Đóng cửa sổ đó, đóng cửa sổ thửa
-    // không lưu, ném lỗi hoanSkip (🤖 làm TB khác). Không mở → trả về không làm gì. tk = khóa thửa “tờ|thửa” (biết thì ghi danh sách thửa biến động)
+    // (11/12, theo 3.5.0) hộp hỏi 🤖 không tự trả lời được lúc Tự động → chờ 3 giây; vẫn còn thì ⏸ tạm hoãn TB (lý do: chữ của hộp), bấm nút
+    // phủ định của hộp (Không / Hủy bỏ / Hủy / Đóng / Thoát / Bỏ qua, từng nút một, KHÔNG bấm Đồng ý / Lưu), 🤖 đóng cửa sổ của TB này (không lưu)
+    // rồi làm TB khác. Trước đây 🤖 đứng chờ bạn tới 20 phút. Bạn tự bấm ▶ (không 🤖) thì vẫn chờ bạn như cũ
+    const holdLeave = async (tbx, lyDo, pendKey, c, head, noPt) => {
+      const id = String(tbx.tb);
+      const pt = noPt ? '' : await popupText();
+      if (pt && !norm(lyDo).includes(norm(pt))) lyDo = `${lyDo}: “${pt}”`;
+      const old = ((S.stage[id] || {}).hoan || {}).lyDo || '';
+      markStage(id, 'hoan', 'auto', { lyDo: old && !old.includes(lyDo) ? `${old} · ${lyDo}` : old || lyDo });
+      if (pendKey) {
+        delete S.done[pendKey];
+        saveUi();
+      }
+      try {
+        await stageChain;
+      } catch (e) {}
+      let r = null;
+      try {
+        for (const btn of NEG_BTNS) {
+          if (!(await act('dialogState')).some((x) => x.open)) break;
+          r = (await act('answerDialog', { rules: [{ re: '.', btn: [btn] }], learned: [] })).find((x) => x.ok);
+          if (r) {
+            await sleep(800);
+            break;
+          }
+        }
+      } catch (e) {}
+      S.cvLeave = { tb: id, at: Date.now(), now: 1 }; // 🤖: đóng cửa sổ của TB này (không lưu), làm TB khác – không chờ
+      const msg = `${head}${pt ? `: “${pt}”` : ''} → ⏸ đã tạm hoãn TB ${id}${r ? `, bấm “${r.btn}” ở hộp` : ''} – 🤖 làm TB khác`;
+      if (c) c.wait(msg);
+      setEvt(`⏸ TB ${esc(id)} – ${esc(whoOf(tbx))}: ${esc(msg)}.`, true);
+      const e = new Error(msg);
+      e.hoanSkip = true;
+      throw e;
+    };
+    const popupLeave = (tbx, what, pendKey, c) => holdLeave(tbx, `Hộp hỏi chưa dạy (${what})`, pendKey, c, `hộp hỏi chưa dạy quá 3 giây (${what})`);
+    // lý do ngắn cho thửa bị bỏ qua (dùng ở lý do “Đơn không có thửa”): thửa đã có GCN (kèm số GCN đọc được), thửa đã tồn tại; không rõ → ''
+    // tl: “số thửa/số tờ” như trong dữ liệu
+    S.bdGcn = S.bdGcn || {};
+    const bdWhy = (id, tl) => {
+      const [so, to] = String(tl || '').split('/');
+      const tk = idNorm(to) + '|' + idNorm(so);
+      if (Object.prototype.hasOwnProperty.call(S.bdGcn, `${id}|${tk}`)) return `đã có GCN${S.bdGcn[`${id}|${tk}`] ? ' (' + S.bdGcn[`${id}|${tk}`] + ')' : ''}`;
+      if (stageList(id, 'bienDong').includes(tk)) return 'đã có GCN';
+      if (stageList(id, 'tonTai').includes(tk)) return 'đã tồn tại trên VBDLIS';
+      return '';
+    };
+    // (11/12, theo 3.5.1) TB mà MỌI thửa đều bị bỏ qua lúc tiếp nhận → hồ sơ không có thửa nào: 🤖 ⏸ tạm hoãn (lý do ghi từng thửa), làm TB khác
+    const noThuaLeave = async (tbx, tls, c) => {
+      const id = String(tbx.tb);
+      const lyDo =
+        'Đơn không có thửa: ' +
+        tls
+          .map((tl) => {
+            const [so, to] = String(tl).split('/');
+            const w = bdWhy(id, tl) || 'VBDLIS không nhận';
+            return `tờ ${to} thửa ${so} ${w}`;
+          })
+          .join(', ');
+      await holdLeave(tbx, lyDo, '', c, `TB ${id} không còn thửa nào để nhập`, true);
+    };
+    // (11/12, theo 3.5.0 + 3.5.2 + 3.5.5) cửa sổ “Chọn giấy chứng nhận thực hiện biến động” (thửa đã có GCN) → bấm “Đóng” (KHÔNG bấm “Chọn”),
+    // Đồng ý hộp “bỏ qua bước chọn GCN”, đóng cửa sổ thửa (không lưu), ghi thửa vào danh sách “thửa biến động” + bỏ qua, rồi NHẬP TIẾP các thửa
+    // còn lại – TB không bị tạm hoãn nữa (trước đây hoãn cả TB). Mọi thửa đều bị bỏ qua thì TB hoãn ở chỗ “Đơn không có thửa”. Cửa sổ mở lúc vào
+    // hồ sơ (tk rỗng) → đóng rồi làm tiếp. Đóng theo nhiều cách (nút Đóng của khung → nút chữ → nút × → chuỗi sự kiện chuột → Esc → data-dismiss),
+    // mỗi cách xem lại; vẫn không đóng được: 🤖 chờ 3 giây rồi tạm hoãn TB, làm TB khác. Trả về null (không có cửa sổ) | { text, btn, closed, how, bd }
+    const bdOpen = async () =>
+      (await act('modalState')).some((x) => x.open && BD_WIN.test(modalKey(x))) || (await act('winOpen', { win: BD_WIN.source })).some((x) => x && x.open);
+    const bdSkipAns = async (shut) => {
+      for (let k = 0; k < 8; k++) {
+        if ((await act('answerDialog', { rules: [BD_SKIP], learned: [] })).some((x) => x.ok)) {
+          await sleep(900);
+          shut.push('Đồng ý bỏ qua bước chọn GCN');
+          return;
+        }
+        if (!(await bdOpen())) return;
+        await sleep(400);
+      }
+    };
     const bdGuard = async (tbx, tk, pendKey, c) => {
-      if (!tbx) return;
-      const m = (await act('modalState')).find((x) => x.open && BD_WIN.test(modalKey(x)));
-      if (!m) return;
+      if (!tbx) return null;
+      if (!(await bdOpen())) return null;
       const id = String(tbx.tb);
       const rd = (await act('bdRead')).find((x) => x && x.ok) || {};
       const gcn = (rd.rows || [])
@@ -4139,13 +4335,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         .filter(Boolean)
         .join(' | ');
       const tl = tk ? tk.split('|').reverse().join('/') : '';
-      const lyDo1 = `Thửa biến động${tl ? ' ' + tl : ''}: đã có GCN${gcn ? ' (' + gcn + ')' : ''} – VBDLIS hỏi “Chọn giấy chứng nhận thực hiện biến động”, tiện ích không nhập thửa này; xem lại rồi bỏ tạm hoãn`;
-      const old = ((S.stage[id] || {}).hoan || {}).lyDo || '';
-      // ghi tạm hoãn TRƯỚC mọi cú bấm (■ Dừng / trang tải lại giữa chừng vẫn còn dấu)
-      markStage(id, 'hoan', 'auto', { lyDo: old && !old.includes(lyDo1) ? `${old} · ${lyDo1}` : lyDo1 });
       if (tk) {
+        S.bdGcn[`${id}|${tk}`] = gcn;
         setStageList(id, 'bienDong', tk, true);
-        setStageList(id, 'boQua', tk, true); // bỏ tạm hoãn rồi chạy lại: không mở lại thửa này (nút “Mở lại để thêm” vẫn có)
+        setStageList(id, 'boQua', tk, true); // lần sau không mở lại thửa này (nút “Mở lại để thêm” vẫn có)
       }
       if (pendKey) {
         delete S.done[pendKey];
@@ -4154,35 +4347,44 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       try {
         await stageChain;
       } catch (e) {}
-      if (c) c.wait(`VBDLIS mở “Chọn giấy chứng nhận thực hiện biến động”${gcn ? ' (' + gcn + ')' : ''} – thửa biến động: đã tạm hoãn TB ${id}; tiện ích bấm “Đóng”, đóng cửa sổ thửa (không lưu)`);
+      if (c) c.wait(`VBDLIS mở “Chọn giấy chứng nhận thực hiện biến động”${gcn ? ' (' + gcn + ')' : ''} – ${tl ? 'thửa ' + tl + ' đã có GCN: ' : ''}bấm “Đóng”, bỏ qua thửa này`);
       const shut = [];
+      const tried = [];
+      let btns = [];
       if ((await act('closeTop', { win: BD_WIN.source })).some((y) => y.ok)) {
         await sleep(900);
         shut.push('bấm “Đóng” cửa sổ chọn GCN');
         // (08/12) VBDLIS hỏi “… bỏ qua bước chọn giấy chứng nhận thực hiện biến động hay không?” → Đồng ý (chỉ ẩn cửa sổ chọn GCN)
-        for (let k = 0; k < 8; k++) {
-          if ((await act('answerDialog', { rules: [BD_SKIP], learned: [] })).some((x) => x.ok)) {
-            await sleep(900);
-            shut.push('Đồng ý bỏ qua bước chọn GCN');
-            break;
-          }
-          if (!(await act('modalState')).some((x) => x.open && BD_WIN.test(modalKey(x)))) break;
-          await sleep(400);
+        await bdSkipAns(shut);
+      } else tried.push('nút Đóng của khung trên cùng');
+      // (3.5.2) cửa sổ lồng trong cửa sổ thửa / nút không ăn → thử lần lượt các cách khác, mỗi cách xem lại
+      for (let k = 0; k < 5 && (await bdOpen()); k++) {
+        const r = (await act('closeWin', { win: BD_WIN.source, k })).find((y) => y && (y.ok || y.btns));
+        if (r && r.btns && r.btns.length) btns = r.btns;
+        tried.push(r ? (r.ok ? r.btn : r.why) : 'không chạy được');
+        if (!(r && r.ok)) continue;
+        await sleep(900);
+        await bdSkipAns(shut);
+        if (!(await bdOpen())) shut.push(`bấm “${r.btn}” ở cửa sổ chọn GCN`);
+      }
+      if (await bdOpen()) {
+        log.push({ icon: '•', cls: 'muted', html: esc(`Để báo lỗi: cửa sổ chọn GCN không đóng được – đã thử: ${tried.join(' → ')}; nút thấy trong cửa sổ: ${btns.join(' | ') || '(không đọc được)'}`) });
+        const what = `cửa sổ “Chọn giấy chứng nhận thực hiện biến động” không đóng được${tl ? ' (thửa ' + tl + ')' : ''}`;
+        if (!AUTO()) throw ask(`${what} – bạn bấm “Đóng” giúp (không bấm “Chọn”) rồi bấm ▶`, '');
+        await sleep(POP_MS);
+        if (await bdOpen()) {
+          const [so, to] = tl.split('/');
+          await holdLeave(tbx, `Thửa biến động${tl ? ` (tờ ${to} thửa ${so})` : ''}: cửa sổ chọn GCN không đóng được`, '', c, what, true);
         }
       }
       let tp = await topNow();
-      if (tp && THUA_ANY_WIN.test(modalKey(tp)) && (await act('closeTop', { win: THUA_ANY_WIN.source })).some((y) => y.ok)) {
+      if (tk && tp && THUA_ANY_WIN.test(modalKey(tp)) && (await act('closeTop', { win: THUA_ANY_WIN.source })).some((y) => y.ok)) {
         await sleep(900);
         shut.push('đóng cửa sổ thửa không lưu');
-        tp = await topNow();
       }
-      const head = `thửa ${tl || ''} là thửa BIẾN ĐỘNG (đã có GCN${gcn ? ': ' + gcn : ''}) → ⏸ đã tạm hoãn TB ${id}${shut.length ? ', ' + shut.join(', ') : ''}`.replace('thửa  là', 'thửa là');
-      if (tp && BD_WIN.test(modalKey(tp))) throw ask(`${head} – cửa sổ “Chọn giấy chứng nhận thực hiện biến động” chưa đóng: bạn bấm “Đóng” giúp`, '');
-      if (AUTO()) S.cvLeave = { tb: id, at: Date.now(), now: 1 }; // 🤖: đóng nốt cửa sổ của TB này (không lưu), làm TB khác
-      setEvt(`⏸ TB ${esc(id)} – ${esc(whoOf(tbx))}: ${esc(head)}${AUTO() ? ' – 🤖 làm TB khác' : ''}.`, true);
-      const e = new Error(`${head}${AUTO() ? ' – 🤖 làm TB khác' : ' – chọn TB khác rồi bấm ▶'}`);
-      e.hoanSkip = true;
-      throw e;
+      const head = tl ? `thửa ${tl} đã có GCN${gcn ? ' (' + gcn + ')' : ''}` : `cửa sổ chọn GCN biến động${gcn ? ' (' + gcn + ')' : ''}`;
+      setEvt(`⤼ TB ${esc(id)} – ${esc(whoOf(tbx))}: ${esc(head)} – ${esc(shut.join(', ') || 'cửa sổ đã đóng')}${tl ? ', bỏ qua thửa này, nhập tiếp các thửa còn lại' : ', làm tiếp'}.`, true);
+      return { text: 'Chọn giấy chứng nhận thực hiện biến động' + (gcn ? ' (' + gcn + ')' : ''), btn: 'Đóng', closed: true, how: shut.join(', '), bd: true };
     };
     // noLearn: chỉ trả lời theo rules (không bấm hộp bạn đã dạy ở tab Trường) – dùng ở chỗ phải ĐỌC hộp để biết trang báo gì
     const dlgNow = async (rules, noLearn) => {
@@ -4267,7 +4469,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     const openQt = async (wantSo) => {
       const s = S.stage[String(tb.tb)] || {};
       // (1.0.3) VBDLIS mở “Chọn giấy chứng nhận thực hiện biến động” ngay khi hồ sơ vừa lưu / vừa mở (04/12 TB 945: thửa 139/119 có GCN cũ
-      // 1999) → như trong cửa sổ thửa: ⏸ tạm hoãn TB (lý do ghi số GCN), bấm “Đóng” (KHÔNG bấm “Chọn”), 🤖 làm TB khác – không đứng chờ.
+      // 1999) → bấm “Đóng” (KHÔNG bấm “Chọn”) + Đồng ý bỏ qua bước chọn GCN; (11/12, theo 3.5.5) đóng được thì làm tiếp, không tạm hoãn TB.
       // Mở lại hồ sơ đó sau này VBDLIS không hỏi lại hộp này (đã thử 04/12)
       await bdGuard(tb, '', '', cur);
       {
@@ -4277,12 +4479,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
       {
         // hộp đang mở sẵn không được coi là câu trả lời của “Xử lý hồ sơ”
-        const d0 = await dlgNow([], true);
-        // (08/12 TB 1528) cửa sổ chọn GCN biến động hiện chậm (sau lần bdGuard ở trên) và bộ điền đếm là hộp → như trên: tạm hoãn TB, Đóng + Đồng ý,
-        // 🤖 làm TB khác (không hỏi bạn, không tự làm lại)
+        let d0 = await dlgNow([], true);
+        // (08/12 TB 1528) cửa sổ chọn GCN biến động hiện chậm (sau lần bdGuard ở trên) và bộ điền đếm là hộp → như trên: Đóng + Đồng ý bỏ qua
+        // bước chọn GCN (11/12, theo 3.5.5: đóng xong làm tiếp, không tạm hoãn TB), không hỏi bạn
         if (d0 && BD_WIN.test(norm(d0.title || d0.text || '').replace(/^[^a-z0-9]+/, ''))) {
           for (let i = 0; i < 12 && !(await act('modalState')).some((x) => x.open && BD_WIN.test(modalKey(x))); i++) await sleep(250);
-          await bdGuard(tb, '', '', cur);
+          if (await bdGuard(tb, '', '', cur)) d0 = await dlgNow([], true);
         }
         if (d0) throw ask(`trang đang hiện hộp “${(d0.text || d0.title || '').slice(0, 120)}” – bạn trả lời hộp đó trước rồi bấm “▶ Chạy cả TB”`, '');
       }
@@ -4809,6 +5011,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     // kiểm lại ở bước sau (mở lại Quy trình xem đã sang bước mới chưa)
     const waitThucThi = async (m, t0) => {
       let closedAt = 0;
+      let idleT = 0; // (11/12, theo 3.5.7) lúc trang hết “Đang xử lý…”
       for (;;) {
         stopIf();
         const ts = toastsSince(t0);
@@ -4825,6 +5028,11 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           if (Date.now() - closedAt > 2000) return { ok: true, sure: false, say: '' };
         }
         if (Date.now() - t0 > 60000 * slowK()) return { ok: false, kind: 'slow', why: '60 giây cửa sổ chọn người chưa đóng' };
+        // (11/12, theo 3.5.7) cửa sổ còn mở 20 giây, trang không “Đang xử lý…” (15 giây liền), không có thông báo nào → báo sớm (trước: 60 giây)
+        if (pageWorking()) idleT = 0;
+        else if (!idleT) idleT = Date.now();
+        if (m.isConnected && shownEl(m) && !ts.length && idleT && Date.now() - t0 > 20000 * slowK() && Date.now() - idleT > 15000)
+          return { ok: false, kind: 'slow', why: '20 giây cửa sổ chọn người chưa đóng (trang không xử lý, không có thông báo)' };
         await sleep(300);
       }
     };
@@ -5214,6 +5422,18 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const r = await searchList(x, alive);
         if (r.err) throw new Error(r.err);
         if (!r.row && !r.dup) roundAdd(x.tb); // không thấy hồ sơ – 🤖 tìm tiếp các TB còn lại, lượt này không tìm lại TB này
+        // (11/12, theo 3.5.7) TB “số biên nhận đã dùng cho hồ sơ khác” mà không thấy hồ sơ trong danh sách của tài khoản này (thường do máy /
+        // tài khoản khác đã tạo) → 10 phút sau mới tìm lại (trước: mỗi lượt); không thấy 2 lần → ⏸ tạm hoãn, ghi rõ lý do để bạn kiểm tra
+        if (!r.row && !r.dup && (S.stage[String(x.tb)] || {}).daDung && !(S.stage[String(x.tb)] || {}).ld) {
+          const idD = String(x.tb);
+          S.sweepSeen = { ...(S.sweepSeen || {}), [idD]: { snap: stageSnap(idD), at: Date.now(), wait: 1, why: 'daDung' } };
+          saveSweepSeen();
+          S.daMiss = { ...(S.daMiss || {}), [idD]: ((S.daMiss || {})[idD] || 0) + 1 };
+          if (AUTO() && S.daMiss[idD] >= 2)
+            markStage(idD, 'hoan', 'auto', {
+              lyDo: `Số biên nhận ${x.soBienNhan} đã dùng cho hồ sơ khác nhưng tìm ${S.daMiss[idD]} lần không thấy hồ sơ trong danh sách của tài khoản này (máy / tài khoản khác đã tạo?)`,
+            });
+        }
         if (r.dup && x === x0) {
           if (x !== tb) setTb(x);
           throw new Error(`có ${r.dup} hồ sơ cùng số biên nhận ${x.soBienNhan} (ngày tiếp nhận khác nhau – trùng?) – tiện ích không chọn; bạn xem rồi bấm ▶`);
@@ -5966,6 +6186,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
       const shut = [];
       let lastKey = '';
+      let negN = 0;
       for (let i = 0; i < 10; i++) {
         stopIf();
         if (pageDialog() || realDlgOpen(await act('dialogState'))) {
@@ -5974,6 +6195,26 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           if (a) {
             await sleep(900);
             continue;
+          }
+          // (11/12, theo 3.5.0) hộp chưa dạy: chờ 3 giây (bạn có thể tự trả lời), còn thì bấm nút phủ định (Không / Hủy bỏ / Đóng…, không bấm Đồng ý)
+          // rồi đóng tiếp; ghi chữ của hộp vào lý do tạm hoãn của TB đang rời. Tối đa 2 lần
+          if (negN < 2) {
+            negN++;
+            await sleep(POP_MS);
+            if (!(pageDialog() || realDlgOpen(await act('dialogState')))) continue;
+            const pt = await popupText();
+            let n = null;
+            for (const btn of NEG_BTNS) {
+              n = (await act('answerDialog', { rules: [{ re: '.', btn: [btn] }], learned: [] })).find((x) => x.ok);
+              if (n) break;
+            }
+            if (n) {
+              const h0 = (S.stage[String(lv.tb)] || {}).hoan;
+              if (pt && h0 && !(h0.lyDo || '').includes(pt)) markStage(lv.tb, 'hoan', 'auto', { lyDo: `${h0.lyDo || ''} · Hộp khi rời TB: “${pt}”` });
+              shut.push(`hộp hỏi (bấm “${n.btn}”)`);
+              await sleep(900);
+              continue;
+            }
           }
           S.cvLeave = { ...lv, at: Date.now(), now: 1, box: 1 }; // box: bộ theo dõi đếm lại từ lúc hộp đóng (bạn trả lời hộp không tính là “bạn đang làm”)
           needYou('Trang đang hỏi – bạn xem', 'bad');
@@ -6735,7 +6976,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         return;
       }
       // (08/12) cửa sổ “Chọn giấy chứng nhận thực hiện biến động” đang mở (🤖 thấy lúc rảnh – chữ ký bd:, hoặc bạn bấm ▶): TB của hồ sơ đó có thửa
-      // biến động → ⏸ tạm hoãn, bấm Đóng + Đồng ý bỏ qua bước chọn GCN (KHÔNG bấm Chọn), 🤖 làm TB khác
+      // biến động → bấm Đóng + Đồng ý bỏ qua bước chọn GCN (KHÔNG bấm Chọn); (11/12, theo 3.5.5) đóng được thì 🤖 làm tiếp hồ sơ, không tạm hoãn
       if (top0 && BD_WIN.test(k0)) {
         let x = fromAuto && fromAuto.startsWith('bd:') ? S.data.find((y) => String(y.tb) === fromAuto.slice(3)) || null : null;
         if (!x) {
@@ -6748,7 +6989,8 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         tbKnown = true;
         title = `TB ${tb.tb} – thửa biến động (đã có GCN)`;
         cur = step('Cửa sổ “Chọn giấy chứng nhận thực hiện biến động”');
-        await bdGuard(tb, '', '', cur);
+        const bdx = await bdGuard(tb, '', '', cur);
+        if (bdx) cur.ok(`${bdx.how || 'đã đóng'} – 🤖 làm tiếp`);
         return;
       }
       // trang vừa chuyển sang Danh sách hồ sơ thụ lý sau khi bạn bấm ▶ cho TB “Đã tiếp nhận” → tìm tiếp TB đó
@@ -7185,7 +7427,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         const terr = thuaErrors(t, tb, `thửa ${t.soThua}/${t.soTo}`);
         if (terr.length) throw new Error('dữ liệu chưa đúng: ' + terr.join('; '));
         await waitDialogs(cur);
-        await bdGuard(tb, '', '', cur); // cửa sổ chọn GCN biến động còn mở từ trước → tạm hoãn TB
+        await bdGuard(tb, '', '', cur); // cửa sổ chọn GCN biến động còn mở từ trước → đóng, làm tiếp
         const open = (await act('modalState')).find((x) => x.open);
         if (open && !THUA_ADD.test(modalKey(open)))
           throw new Error(`đang mở ${open.name} – đóng cửa sổ đó rồi bấm “Chạy cả TB” lại`);
@@ -7276,9 +7518,17 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         let stuckT = false;
         let tonTaiT = null; // trang báo thửa đã tồn tại → đã trả lời hộp (Bỏ qua / Đồng ý…), đóng cửa sổ
         let tonAskT = '';
+        let popAtT = 0; // (11/12, theo 3.5.0) lúc hộp hỏi 🤖 không tự trả lời được bắt đầu hiện – quá 3 giây thì tạm hoãn TB, làm TB khác
         for (;;) {
           stopIf();
-          await bdGuard(tb, thuaKey(t), pendKey, cur); // cửa sổ chọn GCN biến động → tạm hoãn TB
+          {
+            const bdx = await bdGuard(tb, thuaKey(t), pendKey, cur); // cửa sổ chọn GCN biến động → đóng, bỏ qua thửa này, nhập tiếp thửa khác
+            if (bdx) {
+              tonTaiT = bdx;
+              tActT = Date.now();
+              continue;
+            }
+          }
           const exT = await thuaTonTai(THUA_ADD);
           if (exT && exT.stuck && exT.hoi) await tonHoan(tb, thuaKey(t), pendKey, cur, THUA_ADD, exT.text); // hộp hỏi tồn tại thửa → tạm hoãn TB
           if (exT && exT.stuck) {
@@ -7286,6 +7536,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
               tonAskT = exT.text;
               cur.wait(`trang báo “${exT.text}” – tiện ích không tự trả lời hộp này (chỉ bấm “Bỏ qua”, hoặc “Đồng ý” / “Đóng” / “OK” của hộp chỉ báo một nút, không hỏi) – bạn tự trả lời / đóng cửa sổ thửa`);
               needYou('Thửa đã tồn tại – bạn xem', 'bad');
+            }
+            if (fromAuto && AUTO()) {
+              if (!popAtT) popAtT = Date.now();
+              else if (Date.now() - popAtT >= POP_MS) await popupLeave(tb, `trang hỏi “${exT.text}”`, pendKey, cur);
             }
             if (Date.now() - t0 > WAIT_MAX_MS) throw new Error('chờ bạn trả lời hộp “thửa đã tồn tại” quá 20 phút – đã dừng; bấm “Chạy cả TB” để làm tiếp');
             await sleep(1000);
@@ -7308,6 +7562,14 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             continue;
           }
           if (dT || pageWorking()) tActT = Date.now(); // trang đang hỏi / đang xử lý → chưa tính là kẹt
+          if (dT && fromAuto && AUTO()) {
+            // (11/12, theo 3.5.0) hộp 🤖 không tự trả lời được → 3 giây sau tạm hoãn TB (bấm nút phủ định), làm TB khác
+            if (!popAtT) popAtT = Date.now();
+            else if (Date.now() - popAtT >= POP_MS) {
+              const dd = (await act('dialogState')).find((x) => x.open);
+              await popupLeave(tb, `trang hỏi “${(dd && dd.titles && dd.titles[0]) || 'hộp hỏi'}”`, autoSavedT && !tonTaiT ? '' : pendKey, cur);
+            }
+          } else if (!dT) popAtT = 0;
           if (retrySaveT && USER.btnAt > t0 && USER.btn === 'luu') retrySaveT = false; // bạn đã tự bấm Lưu → không bấm thêm
           if (retrySaveT && !dT && !tonTaiT && !tonAskT && !stuckT && fromAuto && AUTO() && Date.now() - USER.at > 2000 && !pageWorking()) {
             retrySaveT = false;
@@ -7335,14 +7597,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
               needYou(`Xem cửa sổ – thửa ${t.soThua}/${t.soTo}`, 'bad');
             }
           }
-          // 🤖 chạy liên tục (soát 24/11): cửa sổ thửa vẫn mở 30 giây sau động tĩnh cuối → TB này tạm hoãn, làm TB khác; giữ dấu “đã bấm Lưu”
-          if (autoSavedT && stuckT && !dT && fromAuto && AUTO() && Date.now() - tActT > 30000 * slowK()) {
-            if (tonTaiT) {
-              delete S.done[pendKey];
-              saveUi();
-            }
-            throw new Error(`đã bấm “Lưu” nhưng cửa sổ thửa ${t.soThua}/${t.soTo} chưa đóng (trang báo lỗi / thiếu ô?) – 🤖 không đứng chờ bạn`);
-          }
+          // 🤖 chạy liên tục: cửa sổ thửa vẫn mở sau khi bấm Lưu → (11/12, theo 3.5.0) 3 giây sau lúc báo kẹt (trước: 30 giây) TB này tạm hoãn,
+          // làm TB khác; giữ dấu “đã bấm Lưu”
+          if (autoSavedT && stuckT && !dT && fromAuto && AUTO() && Date.now() - tActT > 8000 * slowK() + POP_MS)
+            await holdLeave(tb, 'Cửa sổ thửa không đóng sau khi bấm Lưu', tonTaiT ? pendKey : '', cur, `đã bấm “Lưu” nhưng cửa sổ thửa ${t.soThua}/${t.soTo} chưa đóng (trang báo lỗi / thiếu ô?)`);
           if (Date.now() - t0 > WAIT_MAX_MS) throw new Error('chờ bấm Lưu quá 20 phút – đã dừng; bấm “Chạy cả TB” để làm tiếp');
           await sleep(1000);
         }
@@ -7350,12 +7608,14 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         // trang có thể hỏi tiếp ~1 giây sau khi cửa sổ đóng (vd. “Cập nhật địa chỉ tài sản”) → chờ bạn trả lời
         for (let k = 0; k < 5; k++) {
           await sleep(500);
-          await bdGuard(tb, thuaKey(t), pendKey, cur); // cửa sổ chọn GCN biến động hiện sau khi cửa sổ thửa đóng
+          const bdx = await bdGuard(tb, thuaKey(t), pendKey, cur); // cửa sổ chọn GCN biến động hiện sau khi cửa sổ thửa đóng → đóng, bỏ qua thửa
+          if (bdx) tonTaiT = bdx;
           if (await waitDialogs(cur)) break;
         }
         // chờ bảng cập nhật (trang có thể nạp lại bảng chậm)
         let inTable = false;
-        for (let k = 0; k < 16 && !inTable; k++) {
+        // (11/12, theo 3.5.6) trang đã báo thửa tồn tại / biến động → chỉ xem lại 1,5 giây (trước: 8 giây)
+        for (let k = 0; k < (tonTaiT ? 3 : 16) && !inTable; k++) {
           await sleep(500);
           rows = await readTable();
           inTable = !!rows && rows.some((r) => sameThua(r, t));
@@ -7377,24 +7637,31 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         S.done[`${tb.tb}|tn${i}`] = true;
         saveUi();
         setStageList(tb.tb, 'nhap', thuaKey(t), true);
+        setStageList(tb.tb, 'boQua', thuaKey(t), false); // (cửa sổ chọn GCN hiện sau khi thửa đã vào bảng: không phải bỏ qua)
         added++;
         cur.ok('đã vào bảng');
       }
       const usableNow = usable.filter((t) => !skippedNow.has(thua.indexOf(t)));
       if (!added) {
         const rowsB = (await readTable()) || [];
-        if (!rowsB.some((r) => usableNow.some((t) => sameThua(r, t))))
+        if (!rowsB.some((r) => usableNow.some((t) => sameThua(r, t)))) {
+          // (11/12, theo 3.5.1) 🤖: hồ sơ không có thửa nào → tạm hoãn TB (lý do ghi từng thửa: đã có GCN / đã tồn tại / không nhận), làm TB khác
+          if (fromAuto && AUTO()) {
+            const tls = thua.filter((x, j) => skippedNow.has(j) || skip.has(j)).map((x) => `${x.soThua}/${x.soTo}`);
+            if (tls.length) await noThuaLeave(tb, tls, cur);
+          }
           throw ask(
             'chưa thêm được thửa nào vào bảng (các thửa đều bị bỏ qua) – hồ sơ cần ít nhất 1 thửa: thêm tay một thửa, hoặc mở lại thửa đã bỏ qua',
             stageList(tb.tb, 'boQua').length ? actBtn('unskip', tb.tb, 'Mở lại thửa đã bỏ qua') : ''
           );
+        }
       }
       stopIf();
 
       // 5. Người nộp hồ sơ (địa chỉ theo mục 1c của TBXN) – theo mẫu tab Trường: ô bỏ tích không điền, ô giá trị mẫu điền giá trị mẫu
       cur = step('Người nộp hồ sơ, số giấy tờ, địa chỉ');
       await waitDialogs(cur);
-      await bdGuard(tb, '', '', cur); // cửa sổ chọn GCN biến động đang mở → tạm hoãn TB
+      await bdGuard(tb, '', '', cur); // cửa sổ chọn GCN biến động đang mở → đóng, làm tiếp
       const v = buildValues('bienNhan', tb);
       const nv = {};
       const offR = [];
@@ -7538,6 +7805,16 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         for (;;) {
           stopIf();
           if ((S.lastMsg.tn || 0) > t0) break;
+          // (11/12, theo 3.5.7) “Lưu hồ sơ thành công” đã hiện mà bộ theo dõi bỏ qua (trùng giờ thông báo trước), hoặc trang đã sang màn hình
+          // hồ sơ (có “Xử lý hồ sơ”, hết “Lưu hồ sơ”, không cửa sổ nào) → coi như đã lưu, không đứng chờ 90 giây
+          if (S.toasts.some((x) => x.t >= t0 && /luu ho so thanh cong/.test(x.text))) break;
+          if (Date.now() - t0 > 3000 && btnXuLyHoSo() && !btnLuuHoSo() && !(await topNow())) break;
+          {
+            // (11/12, theo 3.5.7) trang báo lỗi (không phải thông báo vô hại / số biên nhận đã dùng) quá 3 giây mà chưa thấy thành công → dừng TB
+            // ngay (trước: chờ 90 giây)
+            const badT = toastsSince(t0).find((x) => toastBad(x) && !SBN_USED.test(x.text));
+            if (badT && !asked && Date.now() - badT.t > 3000) throw new Error(`đã bấm “Lưu hồ sơ”, trang báo “${(badT.raw || badT.text).slice(0, 150)}” – xem lại trang`);
+          }
           // hộp “XÁC NHẬN THÊM MỚI HỒ SƠ – Bạn có thật sự muốn thêm mới hồ sơ hay không?” → Đồng ý (bạn yêu cầu); hộp lạ → chờ bạn
           let d = await dlgNow(LHS_DIALOGS, true);
           // “Số biên nhận … đã được sử dụng cho hồ sơ khác” (trang thật 23/11) – đúng số của TB này: hồ sơ đã có trên VBDLIS →
@@ -7599,7 +7876,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           stopIf();
           await sleep(400);
           // (08/12) thửa đã có GCN: VBDLIS mở “Chọn giấy chứng nhận thực hiện biến động” ngay sau Lưu hồ sơ – trước đây 🤖 chờ nút “Xử lý hồ sơ”
-          // 20 giây rồi đứng đó chờ bạn → nay ⏸ tạm hoãn TB, bấm Đóng + Đồng ý bỏ qua, 🤖 làm TB khác
+          // 20 giây rồi đứng đó chờ bạn → bấm Đóng + Đồng ý bỏ qua; (11/12, theo 3.5.5) rồi chờ tiếp nút “Xử lý hồ sơ”, không tạm hoãn TB
           await bdGuard(tb, '', '', cur);
           hv = !!btnXuLyHoSo() && !(await topNow());
         }
@@ -7662,8 +7939,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
           const thieuFile = THIEU_FILE.test(norm(m));
           // TB đã tạm hoãn từ trước (vd. lỗi pháp lý / chưa ký số đã ghi lý do riêng) → giữ lý do đó, không đếm thêm
           if (!(S.stage[String(tb.tb)] || {}).hoan) {
+            // (11/12) lỗi trang trong 20 giây gần nhất mà câu lỗi chưa có → ghi kèm lý do
+            const pm = pageMsgRecent(20000);
+            const kem = pm && !norm(m).includes(norm(pm)) ? ` · Trang báo “${pm}”` : '';
             markStage(tb.tb, 'hoan', 'auto', {
-              lyDo: e && e.actHtml ? nsReason(cur).replace(/ – xem dòng báo.*$/, ' – cần bạn xác nhận (đã bấm mà chưa rõ kết quả): chọn TB này, bấm ▶ để hiện nút trả lời') : nsReason(cur),
+              lyDo:
+                (e && e.actHtml ? nsReason(cur).replace(/ – xem dòng báo.*$/, ' – cần bạn xác nhận (đã bấm mà chưa rõ kết quả): chọn TB này, bấm ▶ để hiện nút trả lời') : nsReason(cur)) + kem,
               ...(e && e.actHtml ? { ask: 1 } : {}),
             });
             if (!(e && e.actHtml) && !thieuFile) S.nsRun = (S.nsRun || 0) + 1; // lỗi hỏi bạn xác nhận (kèm nút) không đếm vào bộ ngắt 5 TB
@@ -7904,7 +8185,9 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       }
       if (ch[kOpts()] || ch[kAuto()] || ch[kMore()]) {
         const wasAuto = AUTO();
+        const isoWas = S.opts.tuISO !== false;
         if (ch[kOpts()]) S.opts = { ...(ch[kOpts()].newValue || {}) };
+        if (!isoWas && S.opts.tuISO !== false) liftIsoWait(); // (11/12) bật Tự Kết ISO ở bảng bên → TB 🤖 để lại vì chờ Kết ISO làm lại ngay
         if (ch[kAuto()]) S.autoTab = ch[kAuto()].newValue;
         if (ch[kMore()]) S.autoMore = Array.isArray(ch[kMore()].newValue) ? ch[kMore()].newValue : [];
         if (wasAuto && !AUTO() && S.running) S.stopReq = true; // Tự động hết vừa tắt / chuyển sang tab khác → dừng lượt đang chạy
@@ -8723,12 +9006,12 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
             '• Xử lý hồ sơ → Nhập đăng ký: Lưu chủ / thửa, Đồng ý “Giấy tờ tùy thân đã tồn tại”, Lưu thông tin đăng ký, Hoàn tất, Đóng',
             '• tích “Nhập đăng ký”, “Giấy tờ đính kèm” → Chuyển tiếp → chọn đúng tài khoản lãnh đạo → Thực thi → sang TB chưa làm tiếp theo',
             `• Quy trình 5 tác vụ: tác vụ 2 (Thực hiện, Đồng ý), 3 (Lưu kho hồ sơ quét, Cập nhật); ${
-              S.opts.tuISO === true ? 'tự Kết ISO (Thực hiện, Đồng ý)' : 'bạn Kết ISO'
+              S.opts.tuISO !== false ? 'tự Kết ISO (Thực hiện, Đồng ý)' : 'bạn Kết ISO'
             }, tích đủ → Chuyển tiếp bước “Trả kết quả” (tài khoản của bạn) → Thực thi → Xử lý hồ sơ → Trả hồ sơ: Thực hiện, Đồng ý`,
             '',
             `Tài khoản nhận: chuyên viên (của bạn) “${S.opts.ctCV || '(chưa đặt)'}”, lãnh đạo “${S.opts.ctLD || '(chưa đặt)'}” (sửa ở tab Biên nhận).`,
             'Chạy liên tục: TB vướng (ô lệch / thiếu dữ liệu, không thấy đúng người, trang lỗi…) → ⏸ tạm hoãn TB đó, đóng cửa sổ của nó, làm TB khác; hồ sơ chờ bạn Kết ISO / file quét → đóng Quy trình, làm TB khác. Popup / hộp hỏi CHƯA dạy → dừng, kêu ting chờ bạn; popup bạn đã dạy ở tab Trường (cả hộp báo lỗi) → bấm theo mẫu. 5 TB liên tiếp bị tạm hoãn → 🤖 tự tắt.',
-            S.opts.tuISO === true
+            S.opts.tuISO !== false
               ? 'Kết ISO: tiện ích tự làm (bạn đã bật “Tự Kết ISO” – tắt ở tab Biên nhận).'
               : 'Không bấm Kết ISO (muốn 🤖 tự làm: bật ô “Tự Kết ISO” ở tab Biên nhận).',
           ].join('\n')
@@ -9015,19 +9298,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
     if (e.target.id === 'optTuISO') {
       S.opts = { ...S.opts, tuISO: e.target.checked };
       safeSet({ [kOpts()]: S.opts });
-      if (e.target.checked) {
-        // (24/11) TB 🤖 vừa để lại vì chờ bạn Kết ISO → mở lại ngay (không chờ 10 phút)
-        let lifted = false;
-        for (const [sid, sn] of Object.entries(S.sweepSeen || {}))
-          if (sn && sn.why === 'iso') {
-            delete S.sweepSeen[sid];
-            lifted = true;
-          }
-        if (lifted) {
-          saveSweepSeen();
-          S.sweepNext = 0;
-        }
-      }
+      if (e.target.checked) liftIsoWait(); // (24/11) TB 🤖 vừa để lại vì chờ bạn Kết ISO → mở lại ngay (không chờ 10 phút)
       setStatus(
         e.target.checked
           ? 'Tự Kết ISO: BẬT – khi 🤖 Tự động hết bật, Quy trình chỉ còn thiếu Kết ISO thì tiện ích tự Kết ISO (Thực hiện, Đồng ý) rồi chuyển bước Trả kết quả.'
@@ -12121,6 +12392,29 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         return onlyMine();
       }, 5000, alive);
     }
+    // (11/12, theo 3.5.7) dòng của bạn đã có dấu mà dòng KHÁC cũng có dấu (trang chọn sẵn người khác) → bấm bỏ chọn dòng kia rồi xem lại
+    // (tối đa 2 lần); bấm xong mà dòng của bạn mất dấu (bảng chỉ cho chọn 1) → bấm lại dòng của bạn. Vẫn không chắc → báo như cũ
+    for (let k = 0; k < 2 && !onlyMine(); k++) {
+      info = chooserInfo(m);
+      const mk = markedRows(info.rows);
+      if (!mk.some((r) => accNorm(r.acc) === want)) break;
+      const others = mk.filter((r) => accNorm(r.acc) !== want);
+      if (!others.length) break;
+      for (const r of others) (r.accCell || r.tr).click();
+      await waitUntil(() => {
+        info = chooserInfo(m);
+        return onlyMine();
+      }, 3000, alive);
+      info = chooserInfo(m);
+      if (!markedRows(info.rows).some((r) => accNorm(r.acc) === want)) {
+        const mine0 = info.rows.find((r) => accNorm(r.acc) === want);
+        if (mine0) (mine0.accCell || mine0.tr).click();
+        await waitUntil(() => {
+          info = chooserInfo(m);
+          return onlyMine();
+        }, 3000, alive);
+      }
+    }
     await sleep(500); // trang có thể vẽ lại bảng sau khi chọn
     info = chooserInfo(m);
     if (!onlyMine()) {
@@ -13292,6 +13586,19 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   };
   // ▶ vừa bấm “Xử lý công việc” cho một TB (chrome.storage tbGoList {tb, at, tabId}): trang chuyển thì bảng điền mới tìm tiếp TB đó
   const GOLIST_MS = 2 * 60 * 1000;
+  // TB 🤖 để lại vì chờ bạn Kết ISO (dấu why 'iso') → bỏ dấu, 🤖 xét lại ngay
+  function liftIsoWait() {
+    let lifted = false;
+    for (const [sid, sn] of Object.entries(S.sweepSeen || {}))
+      if (sn && sn.why === 'iso') {
+        delete S.sweepSeen[sid];
+        lifted = true;
+      }
+    if (lifted) {
+      saveSweepSeen();
+      S.sweepNext = 0;
+    }
+  }
   function saveSweepSeen() {
     try {
       sessionStorage.setItem(SWEEP_KEY, JSON.stringify(S.sweepSeen || {}));
@@ -13904,7 +14211,10 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // chỉ thông báo nổi (toastr, swal, noty…) – không tính chữ cố định trong cửa sổ (.alert)
   const toastsSince = (t0) => S.toasts.filter((x) => x.t >= t0 && x.toast);
   const toastOk = (x) => !ERR_TOAST.test(x.text) && (/toast-success|swal2-success/.test(x.cls || '') || /thanh cong/.test(x.text));
-  const toastBad = (x) => ERR_TOAST.test(x.text) || /toast-error|toast-warning|swal2-error/.test(x.cls || '');
+  // (11/12, theo VBDLIS Điền Nhanh 3.5.7) thông báo vô hại của trang (“Có 0 thửa đất đang được thụ lý trong hồ sơ khác”, “Xin lỗi! Chúng tôi
+  // không thể mở tập tin của bạn…”) không tính là lỗi
+  const HARMLESS_TOAST = /co 0 thua dat dang duoc thu ly|khong the mo tap tin cua ban/;
+  const toastBad = (x) => !HARMLESS_TOAST.test(x.text) && (ERR_TOAST.test(x.text) || /toast-error|toast-warning|swal2-error/.test(x.cls || ''));
 
   // thư mục thả vào (vd. cả “18 TH”): đi hết thư mục con, lấy mọi file
   async function filesFromEntries(entries) {
@@ -15705,7 +16015,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   // nhiều hồ sơ cùng số biên nhận, chưa ký số, lỗi Cập nhật dữ liệu pháp lý)
   const HOAN_LAI_MAX = 2;
   const HOAN_LAI_MS = 2 * 60 * 1000;
-  const HOAN_KHONG_LAI = /ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly/;
+  const HOAN_KHONG_LAI = /ton tai thua|thua bien dong|nhieu ho so cung so bien nhan|chua duoc ky so|cap nhat du lieu phap ly|don khong co thua/;
   // (08/12, TB 1293) vướng ở bước Cập nhật dữ liệu pháp lý chỉ vì trang chưa tải xong (cây “Thông tin sau biến động” chưa có dòng Đơn đăng ký,
   // tiện ích chưa bấm gì) – không phải lỗi pháp lý → vẫn tự làm lại
   const HOAN_CHO_TAI = /cho trang tai xong/;
@@ -15892,6 +16202,7 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
   const DEAD_KEY = 'vbdlis-ln-dien-nhanh-dead';
   function deadPageReload() {
     if (!AUTO() || !userQuiet(20000) || document.querySelector('input[type="password"]')) return;
+    if (serverErrPage()) return; // trang lỗi máy chủ (502/503/504) có bộ tự tải lại nhanh riêng ở cuối tệp
     const now = Date.now();
     let st = null;
     try {
@@ -16208,4 +16519,77 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       S.goListPending = false;
     }
   })();
+
+  // (11/12, theo VBDLIS Điền Nhanh 3.5.7) trang lỗi máy chủ VBDLIS (“503 Service Unavailable – No server is available to handle this request”,
+  // 502 / 504): thanh báo nhỏ có nút tải lại; 🤖 đang bật thì tự tải lại sau 10 → 20 → 30 … giây (tối đa 60 giây/lần). Trang về bình thường thì
+  // 🤖 làm tiếp như mọi lần trang tải lại. Chỉ chạy trên trang lỗi đó (trước: chờ 1, 2, 5, 10 phút như trang trắng)
+  function serverErrPage() {
+    const body = (document.body && document.body.innerText) || '';
+    if (body.length >= 1000) return '';
+    const t = norm(`${document.title || ''} ${body.slice(0, 600)}`);
+    const hit =
+      /no server is available to handle this request|service temporarily unavailable/.test(t) ||
+      (/\b(502|503|504)\b/.test(t) && /service unavailable|bad gateway|gateway time-?out/.test(t));
+    return hit ? (/\b(502|503|504)\b/.exec(t) || [])[1] || '503' : '';
+  }
+  setTimeout(() => {
+    try {
+      const KEY = 'vbdlis-ln-dien-nhanh-503';
+      const code = serverErrPage();
+      if (!code) {
+        try {
+          sessionStorage.removeItem(KEY);
+        } catch (e) {}
+        return;
+      }
+      let n = 0;
+      try {
+        const o = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+        if (o && Date.now() - o.at < 30 * 60 * 1000) n = +o.n || 0;
+      } catch (e) {}
+      const reload = () => {
+        try {
+          sessionStorage.setItem(KEY, JSON.stringify({ n: n + 1, at: Date.now() }));
+        } catch (e) {}
+        location.reload();
+      };
+      const bar = document.createElement('div');
+      bar.style.cssText =
+        'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:2147483646;background:#fff7e6;border:1px solid #f0a020;border-radius:8px;padding:10px 14px;font:14px/1.4 -apple-system,Segoe UI,Arial,sans-serif;color:#222;box-shadow:0 4px 16px rgba(0,0,0,.15);display:flex;gap:10px;align-items:center';
+      const msg = document.createElement('span');
+      const bt = document.createElement('button');
+      bt.textContent = 'Tải lại';
+      bt.style.cssText = 'padding:5px 10px;border:1px solid #c07000;border-radius:6px;background:#ffb020;cursor:pointer;font-weight:bold';
+      bt.onclick = reload;
+      const st = document.createElement('button');
+      st.textContent = 'Thôi tự tải lại';
+      st.style.cssText = 'padding:5px 10px;border:1px solid #999;border-radius:6px;background:#eee;cursor:pointer';
+      bar.append(msg, bt, st);
+      document.body.appendChild(bar);
+      const wait = Math.min(60, 10 * (n + 1));
+      let left = wait;
+      let iv = 0;
+      const show = () => {
+        const auto = AUTO();
+        msg.textContent = `Máy chủ VBDLIS lỗi ${code}.` + (auto && iv ? ` Tự tải lại sau ${left} giây (lần ${n + 1}).` : '');
+        st.style.display = auto && iv ? '' : 'none';
+      };
+      st.onclick = () => {
+        clearInterval(iv);
+        iv = 0;
+        show();
+      };
+      iv = setInterval(() => {
+        if (!AUTO()) return show();
+        if (--left <= 0) {
+          clearInterval(iv);
+          reload();
+          return;
+        }
+        show();
+      }, 1000);
+      show();
+      log0(`trang lỗi máy chủ VBDLIS (${code}) – ${AUTO() ? `🤖 tự tải lại sau ${wait} giây (lần ${n + 1})` : 'bấm “Tải lại”'}`);
+    } catch (e) {}
+  }, 2000);
 })();

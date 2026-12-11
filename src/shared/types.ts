@@ -73,7 +73,7 @@ export interface StageRec {
   quet?: number; quetBy?: StageBy;
   xong?: number; xongBy?: StageBy;
   lech?: number; // số ô lệch
-  hoan?: { at: number; lyDo?: string; ask?: 1 };
+  hoan?: { at: number; lyDo?: string; by?: string; ask?: 1 };
   fwd?: { k: 'cv' | 'ld' | 'trk' | 'tra' | 'iso' | 'oth' | string; at: number; bad?: unknown; tt?: unknown; user?: unknown };
   tnClick?: number;
   htClick?: number;
@@ -120,7 +120,7 @@ export interface Opts {
   autoAck?: boolean;
   autoAckLd?: boolean;
   ldLoop?: boolean; // mặc định coi là true (!== false)
-  tuISO?: boolean;
+  tuISO?: boolean; // (11/12) mặc định coi là true (!== false)
   ctCV?: string;
   ctLD?: string;
   ctB4?: string;

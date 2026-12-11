@@ -119,6 +119,7 @@ export type Cmd =
   | { cmd: 'nav'; id: 'prev' | 'next' | 'nextTodo' | 'scan' | 'raChk' | 'bulkBtn' | 'rec' | 'resetDone' | 'ldScanBtn' }
   | { cmd: 'rec' }
   | { cmd: 'stage'; tb?: string; v: 'chua' | 'tn' | 'xong' | 'hoan'; confirm?: boolean[]; reason?: string }
+  | { cmd: 'unhoan'; tbs: string[] }
   | { cmd: 'fill'; kind: 'bienNhan' | 'chu' | 'thua' | 'gt'; i?: number }
   | { cmd: 'click'; bid: string; confirm?: boolean[]; prompt?: string }
   | { cmd: 'giaiCap' }
@@ -127,5 +128,7 @@ export type Cmd =
 export interface CmdReply {
   ok: boolean;
   error?: string;
+  /** unhoan: số TB đã bỏ hoãn */
+  n?: number;
   live?: Live;
 }

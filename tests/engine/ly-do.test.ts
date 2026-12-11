@@ -76,7 +76,7 @@ describe('bản vá ly-do-gon', () => {
   it('lý do tạm hoãn khi vướng mang câu lỗi thật; câu cũ chung chung không còn', () => {
     expect(engine).toContain('const nsReason = (c, m) => {');
     expect(engine).toContain('return brLyDo(t, m);');
-    expect(engine).toContain("lyDo: nsReason(cur, e && e.actHtml ? 'đã bấm nhưng chưa rõ kết quả, cần bạn xác nhận' : m),");
+    expect(engine).toContain("lyDo: nsReason(cur, e && e.actHtml ? 'đã bấm nhưng chưa rõ kết quả, cần bạn xác nhận' : m) + kem,");
     expect(engine).toContain('why: nsReason(cur, failMsg),');
     expect(engine).not.toContain('xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn');
   });
@@ -85,8 +85,8 @@ describe('bản vá ly-do-gon', () => {
     expect(engine).toContain("lyDo: by === 'auto' ? brGon((extra && extra.lyDo) || '') : (extra && extra.lyDo) || '',");
   });
 
-  it('thửa có GCN và đứng mãi một cửa sổ dùng câu mới', () => {
-    expect(engine).toContain('const lyDo1 = brGon(brLyDoGcn(tl, gcn));');
+  it('đứng mãi một cửa sổ dùng câu mới; thửa có GCN không còn tạm hoãn cả TB', () => {
+    expect(engine).not.toContain('const lyDo1 = brGon(brLyDoGcn(tl, gcn));');
     expect(engine).toContain("lyDo: `${h && h.why ? h.why : 'Đứng ở ' + w.kind}, tự làm lại ${RESUME_MAX} lần không qua`");
   });
 
