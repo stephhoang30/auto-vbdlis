@@ -682,6 +682,28 @@
         b.click();
         return {};
       }
+      case 'unhoan': {
+        // (11/12) bảng bên “Bỏ hoãn cả nhóm”: như nút “Bỏ tạm hoãn” của từng TB (chỉ xóa dấu hoãn, giữ tiến độ, thửa đã nhập, thửa bỏ qua;
+        // TB chưa chuyển lãnh đạo vào danh sách làm lại). Không chọn TB, không bấm chạy: 🤖 đang bật thì tự làm. TB 🤖 đang chạy thì để nguyên
+        const ids = (Array.isArray(m.tbs) ? m.tbs : []).map(String);
+        let n = 0;
+        for (const id of ids) {
+          const s0 = S.stage[id];
+          if (!s0 || !s0.hoan || !doiTienDoDuoc(id)) continue;
+          const s1 = { ...s0 };
+          delete s1.hoan;
+          if (Object.keys(s1).length) S.stage[id] = s1;
+          else delete S.stage[id];
+          if (!s1.ld) redoSet(id, true);
+          saveStage(id);
+          n++;
+        }
+        if (n) {
+          setSweepPause(false);
+          renderTop();
+        }
+        return { n };
+      }
       case 'clearAsks':
         BR.asks = [];
         return {};

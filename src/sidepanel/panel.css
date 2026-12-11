@@ -312,6 +312,7 @@ button.item:hover{background-color:var(--fill)}
 .to4 b{margin-left:auto;color:var(--text);font-weight:600;overflow-wrap:anywhere}
 .lh{display:flex;align-items:center;padding:10px 14px 2px;font-size:12px;font-weight:600;color:var(--muted)}
 .lh span{flex:1}
+.lh .lh-btn{flex:none;min-height:24px;padding:2px 12px;font-size:12px;font-weight:600;color:var(--text)}
 .item .st{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .st.cho{background:var(--fill);color:var(--muted)}
 .st.lam{background:var(--accent-weak);color:var(--tint)}

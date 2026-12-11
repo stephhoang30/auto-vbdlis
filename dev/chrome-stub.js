@@ -32,6 +32,13 @@
     952: full(1500),
     953: { tn: t(70), cv: t(69), don: t(60), htClick: t(59), ld: t(58) },
   };
+  // #hoan: TB tạm hoãn đủ vài nhóm lý do (màn Hoãn gom theo nhóm, nút Bỏ hoãn cả nhóm)
+  if (sc === 'hoan') {
+    stage[949] = { ...stage[949], hoan: { at: t(40), by: 'auto', lyDo: 'Lỗi Lưu kho hồ sơ quét: tập tin DDK (đơn đăng ký) chưa được ký số' } };
+    stage[950] = { ...stage[950], hoan: { at: t(35), by: 'auto', lyDo: 'Lỗi Lưu kho hồ sơ quét: tập tin TBXN chưa được ký số' } };
+    stage[951] = { tn: t(12), hoan: { at: t(10), by: 'auto', lyDo: 'Đơn không có thửa: tờ 38 thửa 74 đã có GCN (số phát hành AB 123456)' } };
+    stage[953] = { ...stage[953], hoan: { at: t(5), by: 'auto', lyDo: 'Hộp hỏi chưa dạy (trang hỏi “Xác nhận”): “Xác nhận: Bạn có muốn cập nhật lại thông tin chủ?”' } };
+  }
   const done = { '948|chu0': true, '948|chu1': true };
   const q = [];
   [947, 948, 949, 950, 951].forEach((id, i) => {
@@ -175,7 +182,19 @@
         else if (m.cmd === 'stop') await setLive({ running: false });
         else if (m.cmd === 'tb') await setLive({ cur: String(m.tb) });
         else if (m.cmd === 'click') await setLive({ need: false, result: [], running: true });
-        else if (m.cmd === 'stage') {
+        else if (m.cmd === 'unhoan') {
+          const s = { ...local.tbStage };
+          let n = 0;
+          for (const id of m.tbs || [])
+            if (s[id] && s[id].hoan) {
+              const r = { ...s[id] };
+              delete r.hoan;
+              s[id] = r;
+              n++;
+            }
+          await chrome.storage.local.set({ tbStage: s });
+          return { ok: true, n };
+        } else if (m.cmd === 'stage') {
           const s = { ...local.tbStage };
           const r = { ...(s[m.tb] || {}) };
           delete r.hoan;

@@ -51,3 +51,32 @@ export function hienLyDo(lyDo: string | undefined | null, loi?: string | null): 
   const buoc = m[1].split(': ')[0];
   return { text: khongDau(e).startsWith(khongDau(buoc)) ? e : `${buoc}: ${thuong(e)}`, gop: true };
 }
+
+/** Nhóm của TB tạm hoãn (bảng bên, màn Hoãn: gom theo nhóm, nút “Bỏ hoãn” cả nhóm). Theo thứ tự: luật trên khớp trước. */
+export const NHOM_HOAN = [
+  { k: 'tay', label: 'Bạn tự hoãn' },
+  { k: 'chuaRo', label: 'Đã bấm, chưa rõ kết quả', re: /chua ro ket qua/ },
+  { k: 'hetThua', label: 'Đơn không có thửa', re: /don khong co thua|khong con thua/ },
+  { k: 'hop', label: 'Hộp hỏi lạ', re: /hop hoi chua day|hop khi roi tb/ },
+  { k: 'kySo', label: 'Chưa ký số', re: /ky so/ },
+  { k: 'gcn', label: 'Thửa đã có GCN', re: /thua bien dong|da co gcn|giay chung nhan/ },
+  { k: 'tonTai', label: 'Thửa đã tồn tại', re: /ton tai/ },
+  { k: 'trung', label: 'Trùng hồ sơ', re: /cung so bien nhan|so bien nhan .*da dung|trung ho so|trung thua/ },
+  { k: 'phapLy', label: 'Pháp lý', re: /phap ly/ },
+  { k: 'kho', label: 'Lưu kho, hồ sơ quét', re: /luu kho|ho so quet|tap tin|file/ },
+  { k: 'cuaSo', label: 'Cửa sổ không đóng', re: /khong dong|chua dong|dung o (?!buoc)/ },
+  { k: 'buoc', label: 'Dừng ở một bước', re: /dung o buoc|tu lam lai|^[^:]{2,60}: / },
+  { k: 'khac', label: 'Khác' },
+] as const;
+export type NhomHoan = (typeof NHOM_HOAN)[number]['k'];
+
+/** Nhóm theo lý do mới nhất (lý do nối bằng “ · ”, cái sau mới hơn); bạn tự hoãn (by 'tay') là nhóm riêng. */
+export function nhomHoan(hoan: { lyDo?: string; by?: string } | undefined | null): NhomHoan {
+  if (!hoan) return 'khac';
+  if (hoan.by === 'tay') return 'tay';
+  const ve = gonLyDo(hoan.lyDo).split(' · ').filter(Boolean);
+  const t = khongDau(ve[ve.length - 1] || '');
+  if (!t) return 'khac';
+  for (const n of NHOM_HOAN) if ('re' in n && n.re.test(t)) return n.k;
+  return 'khac';
+}
