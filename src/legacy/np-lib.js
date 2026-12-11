@@ -438,6 +438,7 @@
   // Nhãn đó chỉ hiện khi danh sách ĐÃ tải (hogiadinhchitietv2: ListToDanPho.length > 100) → coi là đủ.
   // 1 = nhãn hạn chế hiển thị · 0 = có nhãn thường · -1 = không thấy nhãn
   const TDP_HAN_CHE = 100;
+  const TDP_TIM_LAI = 3; // tên có trong danh mục mà ô chưa hiện → gõ tìm tối đa 3 lần
   function tdpNhan(el) {
     for (let p = el && el.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
       const lb = [...(p.querySelectorAll ? p.querySelectorAll('label') : [])].find((l) => low(l.textContent).includes('tổ dân phố'));
@@ -512,13 +513,28 @@
       const best = Math.max(0, ...s2Items().map((x) => { const e = liOk(x); return e ? score(e.text) : 0; }));
       if (!best || score(d.text) !== best) return false;
       if (best >= 4) return true;
+      // danh mục có đúng tên này → không lấy gợi ý gần đúng (vd. “Thân Phú” thay “Thân”), chờ / gõ lại cho ra đúng tên
+      if (known) return false;
       // chỉ có gợi ý gần đúng: chờ thêm cho danh sách lọc xong; có nút “+ Thêm tổ dân phố "<đúng tên>"” thì để bấm nút đó
       if (Date.now() - t0 < 3000 || s2AddBtn(addRe)) return false;
       return true;
     };
     const known = el.name === 'toDanPhoId' && dmHasTdp(xaIdOf(el), core, T);
     let data = null;
-    try { data = await sel2UI(el, pick, text, { addRe: known ? null : addRe, addAfter: 3200 }); } catch (e) { /* dự phòng */ }
+    // (08/12 TB 1517, “Thân”) phường hạn chế hiển thị: VBDLIS vẽ lại ô Tổ dân phố (tải lại danh sách theo xã) đúng lúc 🤖 gõ → kết quả tìm bị xóa,
+    // ô trống. Tên có trong danh mục mà chưa chọn được → đóng ô, chờ danh sách tải xong, gõ lại (tối đa TDP_TIM_LAI lần)
+    const chosen = () => !!(el.value && el.value !== '0');
+    const hasExact = () => [...el.options].some((o) => o.value && o.value !== '0' && score(o.text) >= 4);
+    for (let k = 0; k < (known ? TDP_TIM_LAI : 1); k++) {
+      if (k) {
+        try { if (qa('.select2-container--open .select2-results').length) $(el).select2('close'); } catch (e) {}
+        await sleep(1500);
+        await waitFor(() => tdpNhan(el) === 1 || optN(el) > 0, 5000, 200, 'danh sách tổ dân phố').catch(() => {});
+        if (log) log.push(`Tổ dân phố "${text}": ô chưa hiện tên này – gõ tìm lại lần ${k + 1}`);
+      }
+      try { data = await sel2UI(el, pick, text, { addRe: known ? null : addRe, addAfter: 3200 }); } catch (e) { data = null; /* dự phòng */ }
+      if (data || chosen() || hasExact()) break;
+    }
     if (data && data.added) {
       if (log) log.push(`Tổ dân phố "${text}" chưa có trong danh sách → bấm “${data.text}”`);
       const rendered = () => { const c = el.nextElementSibling; const r = c && c.querySelector && c.querySelector('.select2-selection__rendered'); return low(r ? r.textContent : ''); };
@@ -542,7 +558,7 @@
       return data;
     }
     if (!el.value || el.value === '0') {
-      const cand = [...el.options].filter((o) => o.value && o.value !== '0' && score(o.text) > 0).sort((a, b) => score(b.text) - score(a.text));
+      const cand = [...el.options].filter((o) => o.value && o.value !== '0' && score(o.text) >= (known ? 4 : 1)).sort((a, b) => score(b.text) - score(a.text));
       const opt = cand[0];
       if (!opt && known) throw new Error(`Tổ dân phố/thôn "${text}" có trong danh mục VBDLIS nhưng ô chọn không hiện – không thêm trùng, chọn tay rồi chạy tiếp`);
       if (!opt) throw new Error(`Không tìm thấy tổ dân phố/thôn "${text}"`);
