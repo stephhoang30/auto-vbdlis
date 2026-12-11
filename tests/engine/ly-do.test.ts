@@ -76,7 +76,7 @@ describe('bản vá ly-do-gon', () => {
   it('lý do tạm hoãn khi vướng mang câu lỗi thật; câu cũ chung chung không còn', () => {
     expect(engine).toContain('const nsReason = (c, m) => {');
     expect(engine).toContain('return brLyDo(t, m);');
-    expect(engine).toContain("lyDo: nsReason(cur, e && e.actHtml ? 'đã bấm nhưng chưa rõ kết quả, cần bạn xác nhận' : m),");
+    expect(engine).toContain("lyDo: nsReason(cur, e && e.actHtml ? 'đã bấm nhưng chưa rõ kết quả, cần bạn xác nhận' : m) + kem,");
     expect(engine).toContain('why: nsReason(cur, failMsg),');
     expect(engine).not.toContain('xem dòng báo của lần chạy; sửa xong bỏ tạm hoãn');
   });
