@@ -69,4 +69,13 @@ describe('bảng bên', () => {
     expect(c).toContain("{ label: 'Hủy' },");
     expect(c).toContain("send({ cmd: 'unhoan', tbs })");
   });
+  it('thẻ Tạm hoãn ở màn Hồ sơ: tiêu đề, câu, dòng nhãn và giá trị, nút Bỏ hoãn cho đúng TB (11/12)', () => {
+    expect(side).toContain('askCard = thongBaoHtml(id!, r, !!vm.hoan, lines);');
+    expect(side).toContain('data-a="unhoan1" data-tb="${esc(id)}"');
+    const c = side.slice(side.indexOf("case 'unhoan1': {"), side.indexOf("case 'unhoanNhom': {"));
+    expect(c).toContain('el.dataset.tb || curId()');
+    expect(c).toContain("send({ cmd: 'unhoan', tbs: [id] })");
+    // câu “TB … đang TẠM HOÃN …” của máy điền không lặp lại trong thẻ, chỉ giữ nút
+    expect(side).toContain("hoan && /tam hoan/i.test(khongDau(x.text || '')) ? '' : dongMay(x.text || '')");
+  });
 });

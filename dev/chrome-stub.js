@@ -61,6 +61,12 @@
       { cls: 'warn', text: 'Giấy tờ tùy thân đã tồn tại – 3 bản ghi trùng số CCCD', acts: [{ bid: '1', label: '⏸ Tạm hoãn', pri: false, act: 'hoan', tb: '948', off: false }, { bid: '2', label: 'Đồng ý, làm tiếp', pri: true, act: 'go', tb: '948', off: false }] },
     ];
   }
+  if (sc === 'hoan') {
+    // câu máy điền hiện khi TB đang hoãn (gateTb): bảng bên chỉ giữ nút
+    live.evt = [
+      { cls: 'warn', text: 'TB 945 đang TẠM HOÃN (Hồ sơ đang mở: trang đang hiện hộp “Chọn giấy chứng nhận thực hiện biến động”) – giải quyết xong thì bấm nút dưới để bỏ tạm hoãn và chạy', acts: [{ bid: '3', label: '▶ Bỏ tạm hoãn, chạy TB 945', pri: true, act: 'unHoan', tb: '945', off: false }] },
+    ];
+  }
   if (sc === 'cap' || sc === 'caphelp') {
     live.captcha =
       sc === 'cap'

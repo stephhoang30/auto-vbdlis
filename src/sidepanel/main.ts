@@ -44,7 +44,8 @@ import { K_PHU, type Phu } from '../shared/phu';
 import type { LdAsk, LdFilter, LdRow, LdView } from '../shared/ld';
 import { chuDone, hasError, stepIndex, stepsDone, stepsOf, thuaDone, STEP_KEYS, STEP_LABEL } from '../shared/steps';
 import { fmtClock, fmtDur, speedOf, stepMs } from '../shared/timing';
-import { hienLyDo, NHOM_HOAN, nhomHoan, type NhomHoan } from '../shared/ly-do';
+import { hienLyDo, khongDau, NHOM_HOAN, nhomHoan, type NhomHoan } from '../shared/ly-do';
+import { dongMay, nutMay, thongBaoHoan } from '../shared/thong-bao';
 import type { TimeMap } from '../shared/timing';
 import type { Opts, ScanQEntry, StageRec, Tb } from '../shared/types';
 
@@ -441,9 +442,13 @@ function ldRowHtml(r: LdRow): string {
 }
 
 function ldAskHtml(a: LdAsk): string {
+  // (11/12) cùng bố cục thẻ Tạm hoãn / Cần bạn: nhãn nhỏ, tiêu đề, một câu, nút
+  const head = `<div class="h">${ic('alert')}<span>Cần bạn xem</span></div>`;
+  const btns = (lai: string) => `<div class="btns"><button class="btn pri" data-a="goTab">Mở tab</button><button class="btn" data-a="run">${lai}</button></div>`;
   if (a.kind === 'wait')
-    return `<div class="ask-card in"><div class="h">${ic('alert')}Bấm Thực thi</div>${a.text ? `<div class="lines"><div class="ln">Đã chọn sẵn ${esc(a.text)}</div></div>` : ''}<div class="btns"><button class="btn pri" data-a="goTab">Mở tab</button><button class="btn" data-a="run">Làm lại</button></div></div>`;
-  return `<div class="ask-card in"><div class="h">${ic('alert')}Dừng</div><div class="lines"><div class="ln">${esc(plain(a.text))}</div></div><div class="btns"><button class="btn pri" data-a="goTab">Mở tab</button><button class="btn" data-a="run">Chạy lại</button></div></div>`;
+    return `<div class="ask-card in tbao">${head}<div class="tt">Bấm Thực thi</div>${a.text ? `<div class="tb-cau">Đã chọn sẵn ${esc(a.text)}.</div>` : ''}${btns('Làm lại')}</div>`;
+  const t = dongMay(a.text);
+  return `<div class="ask-card in tbao">${head}<div class="tt">Máy dừng ở hồ sơ này</div>${t ? `<div class="tb-cau">${esc(t)}</div>` : ''}${btns('Chạy lại')}</div>`;
 }
 
 function ldHosoHtml(): string {
@@ -488,6 +493,48 @@ function ldListHtml(v: LdView): string {
   return rows.length ? `<div class="card list">${rows.map(ldRowHtml).join('')}</div>` : '';
 }
 
+/**
+ * (11/12) thẻ Tạm hoãn / Cần bạn: nhãn trạng thái + giờ, tiêu đề (chuyện gì), một câu (vì sao), các dòng nhãn và giá trị (thửa, GCN, bước),
+ * rồi câu hỏi và nút của máy điền (đã làm gọn). Lúc tạm hoãn, dòng báo lỗi của lần chạy không hiện lại (lý do đã nói), chỉ giữ dòng có nút.
+ */
+function thongBaoHtml(id: string, r: StageRec, hoan: boolean, lines: LiveLine[]): string {
+  const tb = hoan && r.hoan ? thongBaoHoan(r.hoan.lyDo, loiMoi(id, r), r.hoan.by) : null;
+  const da = tb ? khongDau([tb.tieuDe, tb.cau, ...tb.dong.map((d) => d.giaTri)].join(' ')) : '';
+  let coBoHoan = false;
+  let coTieuDe = false;
+  const may = lines
+    .filter((x) => !x.hr && !x.rows && (!hoan || (x.acts && x.acts.length)))
+    .map((x) => {
+      const acts = (x.acts || []).filter((a) => nutMay(a.label));
+      if (acts.some((a) => /bo tam hoan|unhoan/i.test(khongDau(a.label) + ' ' + a.act))) coBoHoan = true;
+      // lúc tạm hoãn, câu “TB … đang TẠM HOÃN (lý do) – …” của máy điền trùng với thẻ: chỉ giữ nút
+      const text = hoan && /tam hoan/i.test(khongDau(x.text || '')) ? '' : dongMay(x.text || '');
+      const lap = !!text && !!da && (da.includes(khongDau(text).replace(/\.$/, '')) || khongDau(text).includes(khongDau(tb!.cau).replace(/\.$/, '')));
+      const btns = acts.length
+        ? `<div class="btns">${acts.map((a) => `<button class="btn${a.pri ? ' pri' : ''}" data-a="bid" data-bid="${esc(a.bid)}"${a.off ? ' disabled' : ''}>${esc(nutMay(a.label))}</button>`).join('')}</div>`
+        : '';
+      if (!text || lap) return btns;
+      // Cần bạn: câu đầu của dòng đầu làm tiêu đề, phần còn lại là câu (cùng bố cục với thẻ Tạm hoãn)
+      if (!tb && !coTieuDe) {
+        coTieuDe = true;
+        const m = /^(.+?[^.\d])\. (.+)$/.exec(text);
+        const tt = (m ? m[1] : text).replace(/\.$/, '');
+        return `<div class="tt">${esc(tt)}</div>${m ? `<div class="tb-cau">${esc(m[2])}</div>` : ''}${btns}`;
+      }
+      return `<div class="tb-cau${x.cls === 'bad' ? ' bad' : ''}">${esc(text)}</div>${btns}`;
+    })
+    .join('');
+  const at = hoan && r.hoan && r.hoan.at ? `<span class="at">${hm(r.hoan.at)}</span>` : '';
+  const head = `<div class="h">${ic(hoan ? 'pause' : 'alert')}<span>${hoan ? 'Tạm hoãn' : 'Cần bạn xem'}</span>${at}</div>`;
+  const body = tb
+    ? `<div class="tt">${esc(tb.tieuDe)}</div>${tb.cau ? `<div class="tb-cau">${esc(tb.cau)}</div>` : ''}${
+        tb.dong.length ? `<dl class="kv">${tb.dong.map((d) => `<dt>${esc(d.nhan)}</dt><dd>${esc(d.giaTri)}</dd>`).join('')}</dl>` : ''
+      }`
+    : '';
+  const boHoan = hoan && !coBoHoan ? `<div class="btns"><button class="btn" data-a="unhoan1" data-tb="${esc(id)}">Bỏ hoãn</button></div>` : '';
+  return `<div class="ask-card in tbao">${head}${body}${may}${boHoan}</div>`;
+}
+
 function hosoHtml(): string {
   const l = S.live;
   if (isLd()) return ldHosoHtml();
@@ -511,13 +558,7 @@ function hosoHtml(): string {
 
   let askCard = '';
   const lines = followsEngine(id) ? askLines(l) : [];
-  if (vm.hoan || ask || lines.some((x) => x.acts && x.acts.length)) {
-    const ly = vm.hoan && r.hoan ? hienLyDo(r.hoan.lyDo, loiMoi(id, r)) : { text: '', gop: false };
-    const loi = vm.hoan && !ly.gop ? hienLyDo('', loiMoi(id, r)).text : '';
-    const lyDo = (ly.text ? `<div class="ln">${esc(ly.text)}</div>` : '') + (loi ? `<div class="ln bad">${esc(loi)}</div>` : '');
-    const body = lyDo + linesHtml(lines);
-    askCard = `<div class="ask-card in"><div class="h">${ic(vm.hoan ? 'pause' : 'alert')}${vm.hoan ? 'Tạm hoãn' : 'Cần bạn'}</div>${body ? `<div class="lines">${body}</div>` : ''}</div>`;
-  }
+  if (vm.hoan || ask || lines.some((x) => x.acts && x.acts.length)) askCard = thongBaoHtml(id!, r, !!vm.hoan, lines);
 
   const tasks = vm.tasks.length
     ? `<div class="tasks">${vm.tasks
@@ -571,6 +612,12 @@ function chipsHtml(): string {
     .join('');
 }
 /** một dòng hồ sơ: số TB, người nộp, số thửa + đang ở đâu, năm vạch bước */
+/** dòng TB ở Danh sách: tiêu đề của thẻ Tạm hoãn; bạn tự hoãn có ghi lý do thì hiện lý do đó */
+function hoanNgan(id: string, r: StageRec): string {
+  const t = thongBaoHoan(r.hoan!.lyDo, loiMoi(id, r), r.hoan!.by);
+  return r.hoan!.by === 'tay' && t.cau ? t.cau.replace(/\.$/, '') : t.tieuDe;
+}
+
 function rowHtml(tb: Tb, cur: string | null): string {
   const id = String(tb.tb);
   const r = S.stage[id] || {};
@@ -583,7 +630,7 @@ function rowHtml(tb: Tb, cur: string | null): string {
     return r.hoan ? '<i class="a"></i>' : err ? '<i class="e"></i>' : started(r) ? '<i class="n"></i>' : '<i></i>';
   }).join('');
   const n = (tb.thua || []).length;
-  const tail = r.xong ? hm(r.xong) : r.hoan ? hienLyDo(r.hoan.lyDo, loiMoi(id, r)).text || 'Hoãn' : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
+  const tail = r.xong ? hm(r.xong) : r.hoan ? hoanNgan(id, r) : started(r) && at < 5 ? STEP_LABEL[STEP_KEYS[at]] : '';
   const sub = [n ? `${n} thửa` : '', tail].filter(Boolean).join(' · ');
   return `<button class="item${id === cur ? ' cur' : ''}" data-a="tb" data-tb="${esc(id)}"><span class="no">${esc(id)}</span><span class="nm">${esc(whoOf(tb))}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="mini">${bars}</span></button>`;
 }
@@ -1083,6 +1130,13 @@ async function onAct(a: string, el: HTMLElement) {
     case 'chip':
       S.filter = el.dataset.f as Filter;
       break;
+    case 'unhoan1': {
+      const id = el.dataset.tb || curId();
+      if (!id) break;
+      const r = await send({ cmd: 'unhoan', tbs: [id] });
+      if (r.ok) toast(r.n ? `Đã bỏ hoãn TB ${id}` : `TB ${id} đang chạy, chưa bỏ hoãn được`);
+      break;
+    }
     case 'unhoanNhom': {
       const k = String(el.dataset.g) as NhomHoan;
       const n = NHOM_HOAN.find((x) => x.k === k);

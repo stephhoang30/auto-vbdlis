@@ -29,7 +29,7 @@ export function gonLyDo(s: string | undefined | null): string {
 }
 
 const thuong = (e: string) => (/^[A-ZĐÀ-Ỹ][a-zđà-ỹ]/.test(e) ? e[0].toLowerCase() + e.slice(1) : e);
-const khongDau = (s: string) =>
+export const khongDau = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
