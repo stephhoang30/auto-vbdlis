@@ -432,7 +432,7 @@ function capHtml(): string {
   const btns = auto
     ? ''
     : `<div class="btns"><button class="btn" data-a="goTab">Tới tab VBDLIS</button><button class="btn pri" data-a="giaiCap">Giải CAPTCHA</button></div>`;
-  return `<div class="ask-card cap"><div class="cap-main"><div class="h">${ic('alert')}${auto ? 'Đang tự giải CAPTCHA' : 'Chờ xác thực'}</div>${msg}</div>${btns}</div>`;
+  return `<div class="ask-card cap"><div class="cap-main"><div class="h">${ic('hoi')}${auto ? 'Đang tự giải CAPTCHA' : 'Chờ xác thực'}</div>${msg}</div>${btns}</div>`;
 }
 
 // ---------- vẽ: Lãnh đạo ----------
@@ -443,7 +443,7 @@ function ldRowHtml(r: LdRow): string {
 
 function ldAskHtml(a: LdAsk): string {
   // (11/12) cùng bố cục thẻ Tạm hoãn / Cần bạn: nhãn nhỏ, tiêu đề, một câu, nút
-  const head = `<div class="h">${ic('alert')}<span>Cần bạn xem</span></div>`;
+  const head = `<div class="h">${ic('hoi')}<span>Cần bạn xem</span></div>`;
   const btns = (lai: string) => `<div class="btns"><button class="btn pri" data-a="goTab">Mở tab</button><button class="btn" data-a="run">${lai}</button></div>`;
   if (a.kind === 'wait')
     return `<div class="ask-card in tbao">${head}<div class="tt">Bấm Thực thi</div>${a.text ? `<div class="tb-cau">Đã chọn sẵn ${esc(a.text)}.</div>` : ''}${btns('Làm lại')}</div>`;
@@ -525,7 +525,7 @@ function thongBaoHtml(id: string, r: StageRec, hoan: boolean, lines: LiveLine[])
     })
     .join('');
   const at = hoan && r.hoan && r.hoan.at ? `<span class="at">${hm(r.hoan.at)}</span>` : '';
-  const head = `<div class="h">${ic(hoan ? 'pause' : 'alert')}<span>${hoan ? 'Tạm hoãn' : 'Cần bạn xem'}</span>${at}</div>`;
+  const head = `<div class="h">${ic(hoan ? 'hoan' : 'hoi')}<span>${hoan ? 'Tạm hoãn' : 'Cần bạn xem'}</span>${at}</div>`;
   const body = tb
     ? `<div class="tt">${esc(tb.tieuDe)}</div>${tb.cau ? `<div class="tb-cau">${esc(tb.cau)}</div>` : ''}${
         tb.dong.length ? `<dl class="kv">${tb.dong.map((d) => `<dt>${esc(d.nhan)}</dt><dd>${esc(d.giaTri)}</dd>`).join('')}</dl>` : ''
