@@ -132,6 +132,7 @@ export interface Opts {
   tocDo?: 'ratnhanh' | 'nhanh' | 'vua' | 'cham' | 'ratcham' | string;
   lienMach?: boolean;
   thuThucThi?: boolean;
+  goiThang?: boolean; // (23/12) chuyển tiếp bằng API của VBDLIS, không qua cửa sổ chọn người; mặc định coi là true (!== false)
   tuSangTB?: boolean;
   tuLuuChu?: boolean;
   tuHsq?: boolean;

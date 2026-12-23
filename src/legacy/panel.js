@@ -4977,6 +4977,41 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       if (!q3 || q3.v !== v) throw new Error('cửa sổ Quy trình xử lý vừa đổi – bấm “▶ Chạy cả TB” lại');
       const left = q3.rows.filter((r) => !r.chk.checked);
       if (left.length) throw new Error(`còn tác vụ chưa tích “Đã xử lý”: ${left.map((r) => r.name).join(', ')}`);
+      // (23/12) gọi thẳng API: bỏ cửa sổ chọn người. Chưa gửi được lệnh → bấm giao diện như dưới; đã gửi mà không rõ kết quả → giữ dấu, không gửi lại
+      if (gtDuoc()) {
+        cur = step(`Chuyển ${F.who} (gọi thẳng)`);
+        const g = await gtGoi('chuanBi', { so, tai: GT_TAI[v], buoc: GT_BUOC[F.k], acc, tacVu: GT_TACVU[v], tich: false });
+        stopIf();
+        if (!g.ok) {
+          gtLoi(g);
+          cur.skip(`${g.why} – bấm trên giao diện`);
+        } else {
+          await setFwd(tb.tb, F.k); // ghi dấu “đang chuyển” TRƯỚC khi gửi, như lúc bấm Thực thi
+          const t1 = Date.now();
+          const r = await gtGoi('thucThi', { ma: g.ma, donTrang: true });
+          if (r.ok) {
+            markStage(tb.tb, F.k, 'auto');
+            // trang đóng Quy trình + tải lại danh sách như sau “Thực thi”; cửa sổ còn mở thì đóng (không lưu gì)
+            await sleep(1200);
+            if (qtModal()) await act('closeTop', { win: '^quy trinh xu ly' });
+            cur.ok(`${g.acc}${g.ten ? ' – ' + g.ten : ''} · bước “${g.buocTen}”`);
+            if (F.k === 'ld') {
+              setEvt(`✓ TB ${esc(tb.tb)} – ${esc(whoOf(tb))}: đã chuyển lãnh đạo (${esc(g.acc)}) – <b>◐ Đã nhập nhưng chưa xong</b>.`);
+              return goNext(false);
+            }
+            if (F.k === 'trk') stage3 = true;
+            return reopenAfterFwd();
+          }
+          gtLoi(r);
+          if (r.daGui) {
+            await setMark(tb.tb, 'fwd', { ...((S.stage[String(tb.tb)] || {}).fwd || { k: F.k, at: t1 }), bad: 'err' });
+            needYou('Chuyển tiếp chưa xong – bạn xem', 'bad');
+            throw ask(`đã gửi lệnh chuyển ${F.who} nhưng ${r.why} – bạn xem lại trang rồi bấm một nút dưới`, redoBtn() + (F.k === 'ld' ? ' ' + ldDoneBtn() : ''));
+          }
+          await setMark(tb.tb, 'fwd', null);
+          cur.skip(`${r.why} – bấm trên giao diện`);
+        }
+      }
       // Chuyển tiếp – Quy trình phải nằm trên cùng (không bị cửa sổ đơn / cửa sổ khác che)
       cur = step('Bấm “Chuyển tiếp”');
       const tp = await topNow();
@@ -6745,6 +6780,60 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
         }
       }
     };
+    // (23/12) ký duyệt + chuyển bước 4 bằng API, làm liền mọi hồ sơ chờ trên trang danh sách, xong mới tải lại trang một lần. Trả về:
+    // 'het' = đã xong ít nhất một hồ sơ; một hồ sơ = chưa xong cái nào, hồ sơ này bấm giao diện; 'dung' = đã gửi mà chưa rõ kết quả, tải lại trang để kiểm
+    const ldThang = async (cands) => {
+      const acc = ldPre();
+      let xong = 0;
+      let le = null; // hồ sơ đầu tiên không gọi thẳng được
+      for (const r of cands) {
+        if (!gtDuoc()) break;
+        stopIf();
+        title = `👔 Lãnh đạo – hồ sơ ${r.so}`;
+        S.ld.cur = { key: r.key, so: r.so, at: Date.now(), phase: 'qt' };
+        const truoc = (S.ld.items[r.key] || {}).st === 'loi' ? 'loi' : 'cho';
+        ldSet(r.key, { so: r.so, step: r.step, st: truoc });
+        cur = step(`Ký duyệt ${r.so} (gọi thẳng)`);
+        const g = await gtGoi('chuanBi', { so: r.so, tai: GT_TAI.kd, buoc: gtRe(ldBuocN()), acc, tacVu: GT_TACVU.kd, tich: true });
+        stopIf();
+        // đã sang bước khác hẳn (tên bước không còn chữ “lãnh đạo”) mới coi là xong; mã bước lạ mà vẫn là lãnh đạo → bấm giao diện
+        if (!g.ok && g.loai === 'roi' && g.buocTen && !LD_STEP.test(norm(g.buocTen))) {
+          ldOk(r.key, r.so, g.why);
+          cur.ok(`${g.why} – đã rời bước lãnh đạo`);
+          xong++;
+          continue;
+        }
+        if (!g.ok) {
+          le = le || r;
+          cur.skip(`${g.why} – để bấm trên giao diện`);
+          if (gtLoi(g)) break;
+          continue;
+        }
+        S.ld.cur = { key: r.key, so: r.so, at: Date.now(), phase: 'ch' };
+        ldSet(r.key, { so: r.so, st: 'lam', fwdAt: Date.now(), msg: '', vN: 0 }); // ghi TRƯỚC khi gửi
+        const k = await gtGoi('thucThi', { ma: g.ma });
+        if (k.ok) {
+          ldOk(r.key, r.so, 'VBDLIS báo chuyển thành công');
+          cur.ok(`${g.acc}${g.ten ? ' – ' + g.ten : ''} · bước “${g.buocTen}”`);
+          xong++;
+          continue;
+        }
+        const nghi = gtLoi(k);
+        if (!k.daGui) {
+          ldSet(r.key, { st: truoc, fwdAt: 0 });
+          le = le || r;
+          cur.skip(`${k.why} – để bấm trên giao diện`);
+          if (nghi) break;
+          continue;
+        }
+        ldSet(r.key, { msg: `đã gửi lệnh chuyển nhưng ${k.why} – chờ danh sách mới (tải lại trang)` });
+        cur.skip(`đã gửi lệnh nhưng ${k.why} – tải lại trang để kiểm tra`);
+        S.ld.cur = null;
+        ldSave();
+        return 'dung';
+      }
+      return xong ? 'het' : le || cands[0];
+    };
     // Danh sách hồ sơ thụ lý: hồ sơ đầu tiên đang chờ ký duyệt → mở, làm
     const runLdList = async () => {
       title = '👔 Lãnh đạo – Danh sách hồ sơ thụ lý';
@@ -6774,6 +6863,19 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       ldSet(r.key, { so: r.so, step: r.step, st: (S.ld.items[r.key] || {}).st === 'loi' ? 'loi' : 'cho' });
       title = `👔 Lãnh đạo – hồ sơ ${r.so}`;
       S.listRun = false;
+      if (gtDuoc()) {
+        const k = await ldThang(cands);
+        if (k === 'het' || k === 'dung') {
+          tailNeed = '-';
+          tailOk = '<div class="hint">🤖 Tải lại danh sách để kiểm tra và nhận hồ sơ mới.</div>';
+          ldReload();
+          return;
+        }
+        S.ld.cur = { key: k.key, so: k.so, at: Date.now(), phase: 'open' };
+        ldSave();
+        title = `👔 Lãnh đạo – hồ sơ ${k.so}`;
+        return ldOpen(k);
+      }
       return ldOpen(r);
     };
     // tải lại danh sách (Chạy liên tục / danh sách cũ): ở Danh sách hồ sơ thụ lý → TẢI LẠI TRANG như bấm F5 (bạn yêu cầu 24/11 – không bấm 🔍);
@@ -15227,6 +15329,54 @@ details>summary{cursor:pointer;color:#0f766e;margin:2px 0}
       (t) => t && t.scope === 'modal' && CHOOSER_MODAL.test(t.titleKey || '') && (t.btns || []).some((b) => b.on && b.key === 'thuc thi')
     );
   }
+  // ---------- (23/12) gọi thẳng API của VBDLIS để chuyển tiếp ----------
+  // Thay cho: “Chuyển tiếp” → chờ cửa sổ chọn người → chọn → “Thực thi” (vai trò Lãnh đạo: thay cả bấm vào hồ sơ, mở Quy trình, tải lại trang sau
+  // từng hồ sơ). Mọi kiểm tra giữ như lúc bấm giao diện, làm ở src/engine/goi-thang.js. Không dùng được (tắt ở Cài đặt, “Chạy thử”, bạn đã dạy
+  // thêm ô / nút cho cửa sổ chọn người, VBDLIS vừa đòi xác thực hoặc không trả lời) → làm bằng giao diện như trước.
+  const GT_NGHI = { captcha: 15 * 60000, mang: 2 * 60000, token: 60000, trang: 60000 };
+  const GT_BUOC = { cv: 'chuyen vien', ld: 'lanh dao', trk: 'tra ket qua' };
+  const GT_TAI = { tn: 'TiepNhanHoSo', cv: 'PTNMT_ThamDinhHoSo', kd: 'UBNDXa', kq: 'LuuTruHoSo' };
+  const GT_TACVU = {
+    tn: ['^tiepnhan'],
+    cv: ['^nhapdangky$', '^giaytodinhkem$'],
+    kd: ['^kyduyet'],
+    kq: ['^giaytodinhkem$', '^capnhatdulieuphaply$', '^luukhohosoquet$', '^ketiso$', '^nhapdangky$'],
+  };
+  function gtMauThem() {
+    return Object.values(S.tpl || {}).some(
+      (t) =>
+        t &&
+        t.scope === 'modal' &&
+        CHOOSER_MODAL.test(t.titleKey || '') &&
+        ((t.btns || []).some((b) => b.on && b.key !== 'thuc thi' && !isCloseKey(String(b.key || ''))) || (t.items || []).some((x) => x.on && !x.ban && !x.locked))
+    );
+  }
+  const gtRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const GT_KEY = 'vbdlis-ln-dien-nhanh-gt'; // sessionStorage: nghỉ gọi thẳng tới lúc nào (vai trò Lãnh đạo tải lại trang liên tục – phải giữ qua F5)
+  function gtNghi() {
+    try {
+      return Number(sessionStorage.getItem(GT_KEY)) || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  const gtDuoc = () => AUTO() && S.opts.goiThang !== false && !S.opts.thuThucThi && Date.now() >= gtNghi() && !gtMauThem();
+  // lỗi của đường gọi thẳng → nghỉ một lúc, trong lúc đó làm bằng giao diện; lỗi riêng của một hồ sơ ('khac', 'may', 'roi') thì không nghỉ
+  function gtLoi(r) {
+    const ms = GT_NGHI[r && r.loai];
+    if (!ms) return false;
+    try {
+      sessionStorage.setItem(GT_KEY, String(Date.now() + ms));
+    } catch (e) {}
+    return true;
+  }
+  async function gtGoi(viec, args) {
+    const r = await send({ type: 'vbdlis-ln-goi-thang', viec, args });
+    if (r && (r.ok || r.why)) return { ...r, daGui: r.daGui === undefined ? viec === 'thucThi' : r.daGui };
+    // không nhận được trả lời của bộ chạy nền: lúc thực thi thì KHÔNG biết lệnh đã đi chưa → coi như đã gửi
+    return { ok: false, daGui: viec === 'thucThi', loai: 'mang', why: (r && r.error) || 'không nhận được trả lời' };
+  }
+
   // cửa sổ tiện ích tự làm theo cách riêng (🤖 không chạy mẫu thay chuỗi – phần bạn tích ở các cửa sổ này 🤖 làm thêm trước nút chốt):
   // đơn, chủ, thửa, chọn người, Quy trình, Trả hồ sơ
   const CHAIN_WIN = [DON_MODAL, CHU_MODAL, THUA_MODAL, CHOOSER_MODAL, /^quy trinh xu ly\b/, /^tra ho so\b/];
