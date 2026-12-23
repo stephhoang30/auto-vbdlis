@@ -492,7 +492,8 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
     }
     case 'vbdlis-ln-goi-thang': {
       // (23/12) chuyển tiếp hồ sơ bằng chính API của trang (src/engine/goi-thang.js, khung chính, world MAIN)
-      if (tabId == null || (msg.viec !== 'chuanBi' && msg.viec !== 'thucThi')) return { ok: false, daGui: false, loai: 'khac', why: 'lệnh không hợp lệ' };
+      const gui = msg.viec === 'thucThi' || msg.viec === 'thucThiLo'; // hai việc có gửi lệnh chuyển
+      if (tabId == null || !['chuanBi', 'thucThi', 'dsCho', 'chuanBiLo', 'tichLo', 'thucThiLo', 'kiemLo'].includes(msg.viec)) return { ok: false, daGui: false, loai: 'khac', why: 'lệnh không hợp lệ' };
       await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', files: ['goi-thang.js'] });
       const [r] = await chrome.scripting.executeScript({
         target: { tabId },
@@ -501,7 +502,7 @@ async function handle(msg: any, sender: chrome.runtime.MessageSender): Promise<a
         args: [String(msg.viec), msg.args || {}],
       });
       // thực thi mà mất trả lời: không biết lệnh đã tới máy chủ chưa → coi như đã gửi, máy điền không gửi lại
-      return (r && r.result) || { ok: false, daGui: msg.viec === 'thucThi', loai: 'mang', why: 'không nhận được kết quả (trang vừa chuyển?)' };
+      return (r && r.result) || { ok: false, daGui: gui, loai: 'mang', why: 'không nhận được kết quả (trang vừa chuyển?)' };
     }
     case 'vbdlis-ln-rec-inject':
       await chrome.scripting.executeScript({ target: { tabId }, files: ['recorder.js'] });

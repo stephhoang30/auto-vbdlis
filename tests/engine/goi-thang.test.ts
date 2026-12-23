@@ -167,7 +167,7 @@ function mayLd(tra: (viec: string, a: any) => any) {
   let nghi = false;
   const f = new Function(
     'S', 'gtGoi', 'gtDuoc', 'gtLoi', 'ldSet', 'ldOk', 'ldSave', 'step', 'stopIf', 'ldPre', 'GT_TAI', 'GT_TACVU', 'gtRe', 'ldBuocN', 'LD_STEP', 'norm',
-    `let title = '', cur = null;\n${cut('    const ldThang = async (cands) => {', '    // Danh sách hồ sơ thụ lý: hồ sơ đầu tiên')}\nreturn ldThang;`
+    `let title = '', cur = null; const ldPager = () => null, gtMuc = () => 0;\n${cut('    const ldThang = async (cands) => {', '    // Danh sách hồ sơ thụ lý: hồ sơ đầu tiên')}\nreturn ldThang;`
   );
   const ldThang = f(
     S,
@@ -189,7 +189,7 @@ function mayLd(tra: (viec: string, a: any) => any) {
   ) as (c: any[]) => Promise<any>;
   return { S, ldThang, lan, nhat };
 }
-const HS = ['A', 'B', 'C'].map((k) => ({ key: k, so: k, step: '3. lanh dao' }));
+const HS = ['A', 'B', 'C'].map((k) => ({ key: k, so: k, step: '3. lanh dao', tr: {} }));
 const OK = (v: string, a: any) => (v === 'chuanBi' ? { ok: true, ma: a.so, acc: 'bgi.cv_a', buocTen: '4' } : { ok: true, daGui: true });
 
 describe('Lãnh đạo: làm liền các hồ sơ trên trang', () => {
