@@ -128,6 +128,35 @@
     brSoon();
   });
 
+  // --- (23/12) ghi lệnh mẫu: src/engine/mau-lenh.js ghi ở trang khi công tắc bật, ở đây chỉ cất. Mỗi lệnh một khóa (nhiều tab không đè nhau) ---
+  const MAU = 'mauLenh:';
+  const MAU_MAX = 1500; // số lệnh mỗi lần nạp trang
+  const MAU_MS = 2 * 3600 * 1000; // quên tắt: tự tắt sau 2 giờ (mauBat = lúc bật)
+  let mauTu = 0;
+  let mauN = 0;
+  const mauBat = (tu) => {
+    mauTu = Number(tu) || 0;
+    try {
+      sessionStorage.setItem('vdn-mau-bat', mauTu && Date.now() - mauTu < MAU_MS ? '1' : '0');
+    } catch (e) {}
+  };
+  try {
+    chrome.storage.local.get('mauBat', (r) => {
+      if (!chrome.runtime.lastError) mauBat(r && r.mauBat);
+    });
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === 'local' && ch.mauBat) mauBat(ch.mauBat.newValue);
+    });
+  } catch (e) {}
+  document.addEventListener('vdn-mau-lenh', (e) => {
+    if (typeof (e && e.detail) !== 'string' || mauN >= MAU_MAX) return;
+    if (Date.now() - mauTu >= MAU_MS) return void chrome.storage.local.set({ mauBat: 0 });
+    mauN++;
+    try {
+      chrome.storage.local.set({ [`${MAU}${Date.now()}-${String(mauN).padStart(4, '0')}`]: e.detail }, () => void chrome.runtime.lastError);
+    } catch (er) {}
+  });
+
   // --- hộp “Invalid Token” của VBDLIS (thử thật 06/12) ---
   // Một tab khác cùng tài khoản vừa mở phiên làm việc mới (tab chạy thêm) → mã xác thực nằm trong trang ĐANG MỞ thành cũ, mọi thao tác bị
   // máy chủ từ chối bằng hộp “Invalid Token”; tải lại trang là có mã mới. Tự động đang bật → tự tải lại (🤖 làm tiếp TB đang dở sau khi trang

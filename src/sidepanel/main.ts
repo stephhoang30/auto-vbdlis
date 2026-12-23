@@ -84,6 +84,8 @@ const S = {
   ghim: null as GhimTt | null, // tab đang mang kho cookie riêng (ghim tài khoản vào tab)
   capNhat: null as CapNhat | null, // (06/12) bản tiện ích mới đã build, chưa nạp
   tuCapNhat: true, // tự cập nhật khi máy rảnh
+  mauBat: false, // (23/12) đang ghi lệnh mẫu
+  mauN: 0, // số lệnh mẫu đã ghi
   soTab: 1 as SoTab, // số tab chạy Tự động cùng lúc ('auto' = theo số TB còn lại)
   activeTab: -1,
   pin: null as string | null, // TB người dùng chọn xem (khác TB máy điền đang làm)
@@ -717,7 +719,7 @@ function caidatHtml(): string {
     ? `<section class="grp"><h3>Tự động</h3><div class="card rows">${tog('ldLoop', 'Chạy liên tục', true)}<label class="set"><span class="lb">Chờ (giây)</span><input type="number" data-k="ldWait" min="15" step="5" value="${Math.max(15, Number(o.ldWait) || 60)}"></label>${text('ldBuoc', 'Bước nhận')}${tog('goiThang', 'Gọi thẳng API', true)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`
     : `<section class="grp"><h3>Tự động</h3><div class="card rows">${seg('tocDo', 'Tốc độ', String(o.tocDo || 'vua'), [['ratnhanh', 'Rất nhanh'], ['nhanh', 'Nhanh'], ['vua', 'Vừa'], ['cham', 'Chậm'], ['ratcham', 'Rất chậm']])}${soTabRow}${seg('thuaTN', 'Thửa lúc tiếp nhận', o.thuaTN === 'tatca' ? 'tatca' : 'dau', [['dau', 'Thửa đầu'], ['tatca', 'Tất cả']])}${tog('lienMach', 'Liền mạch', true)}${tog('tuSangTB', 'Tự sang TB sau', true)}${tog('tuLuuChu', 'Tự lưu chủ', true)}${tog('tuHsq', 'Tự tải hồ sơ quét', true)}${tog('tuQT', 'Tự làm Quy trình', true)}${tog('tuLaiHoan', 'Tự làm lại TB hoãn', true)}${tog('tuISO', 'Tự Kết ISO', true)}${tog('goiThang', 'Gọi thẳng API', true)}${tog('thuThucThi', 'Dừng trước Thực thi', false)}${tog('tuCaptcha', 'Tự giải CAPTCHA', true)}${tog('enterLuu', 'Enter để lưu', true)}${tog('amBao', 'Tiếng báo', true)}</div></section>`;
   const data = `<section class="grp"><h3>Dữ liệu</h3><div class="card rows">${row('import', 'Nạp Excel', S.data.length ? `${S.data.length} TB` : '')}${row('exportD', 'Xuất dữ liệu')}${row('report', 'Báo cáo bàn giao')}${row('backup', 'Sao lưu tiến độ', S.bakAt ? hm(S.bakAt) : '')}${row('restore', 'Khôi phục tiến độ')}${row('newDot', 'Đợt mới')}${row('dots', 'Đợt cũ', S.dots.length ? String(S.dots.length) : '')}${row('clearData', 'Xóa dữ liệu')}</div></section>`;
-  const about = `<div class="card rows"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div>${row('capNhat', 'Cập nhật', S.capNhat ? 'Bản mới' : '')}<button class="set" data-a="tuCapNhat" role="switch" aria-checked="${S.tuCapNhat}"><span class="lb">Tự cập nhật</span><span class="sw${S.tuCapNhat ? ' on' : ''}"><i></i></span></button></div>`;
+  const about = `<div class="card rows"><div class="set"><span class="lb">Phiên bản</span><span class="val">${esc(chrome.runtime.getManifest().version)}</span></div>${row('capNhat', 'Cập nhật', S.capNhat ? 'Bản mới' : '')}<button class="set" data-a="tuCapNhat" role="switch" aria-checked="${S.tuCapNhat}"><span class="lb">Tự cập nhật</span><span class="sw${S.tuCapNhat ? ' on' : ''}"><i></i></span></button><button class="set" data-a="mauBat" role="switch" aria-checked="${S.mauBat}"><span class="lb">Ghi lệnh mẫu</span><span class="sw${S.mauBat ? ' on' : ''}"><i></i></span></button>${S.mauN ? row('mauXuat', 'Xuất lệnh mẫu', String(S.mauN)) : ''}</div>`;
   const g = S.ghim;
   const pinTab = S.live && S.live.tabId != null ? S.live.tabId : null;
   const ghimRows = !g
@@ -1262,6 +1264,23 @@ async function onAct(a: string, el: HTMLElement) {
       await chrome.storage.session.remove([K_PHANH, K_PHU_LOI]); // chọn lại số tab = bỏ phanh, thử mở lại
       break;
     }
+    case 'mauBat': {
+      // bật = ghi lại từ đầu (xóa lệnh của lần ghi trước)
+      if (!S.mauBat) {
+        const cu = Object.keys(await docMau());
+        if (cu.length) await chrome.storage.local.remove(cu);
+      }
+      S.mauBat = !S.mauBat;
+      await chrome.storage.local.set({ mauBat: S.mauBat ? Date.now() : 0 });
+      break;
+    }
+    case 'mauXuat': {
+      const m = await docMau();
+      const ds = Object.keys(m).map((k) => JSON.parse(String(m[k])));
+      ds.sort((x, y) => x.at - y.at);
+      download(`lenh-mau-vbdlis-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(ds, null, 1), 'application/json');
+      break;
+    }
     case 'tuCapNhat':
       S.tuCapNhat = !S.tuCapNhat;
       await chrome.storage.local.set({ tuCapNhat: S.tuCapNhat });
@@ -1294,6 +1313,13 @@ async function onAct(a: string, el: HTMLElement) {
   render();
 }
 
+// (23/12) lệnh mẫu đã ghi: mỗi lệnh một khóa mauLenh:<lúc>-<thứ tự>
+const K_MAU = 'mauLenh:';
+async function docMau(): Promise<Record<string, unknown>> {
+  const all: Record<string, unknown> = await (chrome.storage.local.get as any)(null);
+  return Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(K_MAU)));
+}
+
 // ---------- khởi động ----------
 async function load() {
   const st = await chrome.storage.local.get(['tbData', 'tbStage', 'tbDone', 'tbOpts', 'tbOptsAn', 'scanQ', 'tbBakAt', 'tbCur', 'vdnTime', 'vdnErr', DOT_DS]);
@@ -1313,6 +1339,8 @@ async function load() {
   S.ghim = (ses.ghimTt as GhimTt) || null;
   S.capNhat = (ses.capNhat as CapNhat) || null;
   S.tuCapNhat = (await chrome.storage.local.get('tuCapNhat')).tuCapNhat !== false;
+  S.mauBat = !!(await chrome.storage.local.get('mauBat')).mauBat;
+  S.mauN = Object.keys(await docMau()).length;
   {
     const so = (await chrome.storage.local.get(K_SOTAB))[K_SOTAB];
     S.soTab = so === 'auto' ? 'auto' : Math.max(1, Number(so) || 1);
@@ -1360,6 +1388,8 @@ chrome.storage.onChanged.addListener((ch, area) => {
     }
   } else if (area === 'local') {
     const d = S.xem && S.that ? S.that : S; // đang xem đợt cũ → đợt đang làm đổi thì giữ lại cho lúc thoát
+    if (ch.mauBat) S.mauBat = !!ch.mauBat.newValue;
+    for (const [k, c] of Object.entries(ch)) if (k.startsWith(K_MAU)) S.mauN += c.newValue === undefined ? -1 : c.oldValue === undefined ? 1 : 0;
     if (ch.tbData) d.data = (ch.tbData.newValue as Tb[]) || [];
     if (ch.tbStage) d.stage = (ch.tbStage.newValue as any) || {};
     if (ch.tbDone) d.done = (ch.tbDone.newValue as any) || {};

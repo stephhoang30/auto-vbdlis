@@ -14,7 +14,7 @@ const noi = makeNoi({
   },
   inject: async (tabId) => {
     // hộp báo lỗi script của trang (world MAIN, mọi khung); tệp tự bỏ qua nếu đã có trong trang
-    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', files: ['page-alert.js'] }).catch(() => {});
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', files: ['page-alert.js', 'mau-lenh.js'] }).catch(() => {});
     // bộ ghi thao tác + máy điền, đúng thứ tự như manifest; máy điền mới tự bỏ khung của máy điền cũ còn sót
     await chrome.scripting.executeScript({ target: { tabId }, files: ['recorder.js', 'engine.js'] });
   },

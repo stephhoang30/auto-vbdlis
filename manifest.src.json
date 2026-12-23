@@ -20,7 +20,7 @@
   "content_scripts": [
     {
       "matches": ["https://bgi.mplis.gov.vn/*"],
-      "js": ["page-alert.js"],
+      "js": ["page-alert.js", "mau-lenh.js"],
       "run_at": "document_start",
       "world": "MAIN",
       "all_frames": true

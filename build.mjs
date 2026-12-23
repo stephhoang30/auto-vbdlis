@@ -47,6 +47,7 @@ function copyStatic() {
   writeFileSync(join(out, 'page-setter.js'), buildPageSetter(readFileSync(p('src/legacy/page-setter.js'), 'utf8')));
   for (const f of ['recorder.js', 'offscreen.js', 'offscreen.html']) cpSync(p('src/legacy', f), join(out, f));
   cpSync(p('src/engine/goi-thang.js'), join(out, 'goi-thang.js')); // chạy trong trang: chuyển tiếp hồ sơ bằng API của VBDLIS
+  cpSync(p('src/engine/mau-lenh.js'), join(out, 'mau-lenh.js')); // chạy trong trang: ghi lệnh mẫu (công tắc ở Cài đặt)
   cpSync(p('src/engine/page-alert.js'), join(out, 'page-alert.js')); // chạy trong trang: hộp báo lỗi script của VBDLIS không chặn tab
 
   // CAPTCHA thanh trượt của VBDLIS: bộ giải chạy cục bộ + bộ điều khiển theo dõi hộp
